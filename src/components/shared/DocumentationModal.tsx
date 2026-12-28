@@ -11,6 +11,8 @@ import { useMemo, useState, type FC, type ReactNode } from 'react';
 import { BookOpen, Globe, GraduationCap, Presentation, Search, X } from 'lucide-react';
 import { simulatorConfig, type GlossaryTerm } from '../../config/simulatorConfig';
 import { filterGlossaryTerms } from '../../lib/glossarySearch';
+import { ANKI_FILENAME, buildAnkiTsv } from '../../lib/glossaryAnki';
+import { downloadText } from '../../lib/download';
 import { useDialogA11y } from '../../hooks/useDialogA11y';
 
 export interface DocBlock {
@@ -128,6 +130,184 @@ const TAB_ICONS: Record<string, ReactNode> = {
   docent: <Presentation className="w-4 h-4" aria-hidden="true" />,
   glossari: <Globe className="w-4 h-4" aria-hidden="true" />,
 };
+
+
+interface GlossaryStudyProps {
+  terms: readonly GlossaryTerm[];
+  allTerms: readonly GlossaryTerm[];
+  query: string;
+}
+
+/** Glossari en mode Llista o Targetes (Flashcards) + exportació per a Anki. */
+function GlossaryStudy({ terms, allTerms, query }: GlossaryStudyProps) {
+  const [mode, setMode] = useState<'list' | 'cards'>('list');
+  const [deck, setDeck] = useState<GlossaryTerm[]>(() => [...terms]);
+  const [cardIndex, setCardIndex] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+
+  const safeIndex = deck.length === 0 ? 0 : Math.min(cardIndex, deck.length - 1);
+  const current = deck[safeIndex];
+
+  const goNext = () => {
+    setFlipped(false);
+    setCardIndex(deck.length === 0 ? 0 : (safeIndex + 1) % deck.length);
+  };
+
+  const goPrev = () => {
+    setFlipped(false);
+    setCardIndex(deck.length === 0 ? 0 : (safeIndex - 1 + deck.length) % deck.length);
+  };
+
+  const shuffleDeck = () => {
+    const arr = [...deck];
+    for (let i = arr.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    setDeck(arr);
+    setCardIndex(0);
+    setFlipped(false);
+  };
+
+  const stillDontKnow = () => {
+    if (deck.length === 0) return;
+    const cur = deck[safeIndex];
+    const rest = deck.filter((_, i) => i !== safeIndex);
+    setDeck([...rest, cur]);
+    setCardIndex(safeIndex < rest.length ? safeIndex : 0);
+    setFlipped(false);
+  };
+
+  const exportAnki = () => {
+    downloadText(
+      ANKI_FILENAME,
+      buildAnkiTsv(allTerms),
+      'text/tab-separated-values;charset=utf-8'
+    );
+  };
+
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="flex overflow-hidden rounded-md border border-slate-700" role="group" aria-label="Mode de visualització del glossari">
+          <button
+            type="button"
+            aria-pressed={mode === 'list'}
+            onClick={() => setMode('list')}
+            className={`px-2.5 py-1 text-[11px] font-bold ${
+              mode === 'list' ? 'bg-blue-700 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+            }`}
+          >
+            Llista
+          </button>
+          <button
+            type="button"
+            aria-pressed={mode === 'cards'}
+            onClick={() => setMode('cards')}
+            className={`px-2.5 py-1 text-[11px] font-bold ${
+              mode === 'cards' ? 'bg-blue-700 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+            }`}
+          >
+            Targetes (Flashcards)
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={exportAnki}
+          className="rounded-md border border-slate-600 bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-slate-200 hover:bg-slate-700"
+        >
+          Exportar per a Anki (.tsv)
+        </button>
+      </div>
+
+      {terms.length === 0 ? (
+        <p className="p-4 text-sm text-slate-400">
+          Cap terme coincideix amb «{query}». Prova amb una paraula més curta.
+        </p>
+      ) : mode === 'list' ? (
+        <dl className="space-y-3">
+          {terms.map((term) => (
+            <div key={term.ca} className="rounded-lg border border-slate-800 bg-slate-800/40 p-3">
+              <dt className="text-sm font-semibold text-white">{term.ca}</dt>
+              {(term.es || term.en) && (
+                <p className="text-[11px] text-slate-400">
+                  {[term.es, term.en].filter(Boolean).join(' · ')}
+                </p>
+              )}
+              <dd className="mt-1 text-xs leading-relaxed text-slate-300">{term.definition}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <div className="space-y-3">
+          {current && (
+            <button
+              type="button"
+              onClick={() => setFlipped((f) => !f)}
+              aria-pressed={flipped}
+              aria-label={flipped ? 'Targeta girada: mostra el terme' : 'Targeta: prem per girar-la'}
+              className="flex min-h-[160px] w-full flex-col items-center justify-center rounded-xl border border-slate-700 bg-slate-800 p-5 text-center transition-colors hover:border-blue-500"
+            >
+              {flipped ? (
+                <>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    Definició
+                  </span>
+                  <span className="mt-2 text-sm leading-relaxed text-slate-200">
+                    {current.definition}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    Terme
+                  </span>
+                  <span className="mt-2 text-lg font-bold text-white">{current.ca}</span>
+                  <span className="mt-2 text-[11px] text-slate-400">
+                    Prem la targeta (o Espai/Enter) per girar-la
+                  </span>
+                </>
+              )}
+            </button>
+          )}
+          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+            <button
+              type="button"
+              onClick={goPrev}
+              className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 font-bold text-slate-200 hover:bg-slate-700"
+            >
+              ← Anterior
+            </button>
+            <button
+              type="button"
+              onClick={goNext}
+              className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 font-bold text-slate-200 hover:bg-slate-700"
+            >
+              Següent →
+            </button>
+            <button
+              type="button"
+              onClick={shuffleDeck}
+              className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 font-bold text-slate-200 hover:bg-slate-700"
+            >
+              Aleatori
+            </button>
+            <button
+              type="button"
+              onClick={stillDontKnow}
+              className="rounded-md border border-amber-500/60 bg-amber-500/10 px-2.5 py-1 font-bold text-amber-300 hover:bg-amber-500/20"
+            >
+              Encara no la sé
+            </button>
+            <span className="text-slate-400" aria-live="polite">
+              {safeIndex + 1} / {deck.length}
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 interface DocumentationModalProps {
   open: boolean;
@@ -248,30 +428,12 @@ export const DocumentationModal: FC<DocumentationModalProps> = ({
                 </p>
               </div>
 
-              {filteredTerms.length === 0 ? (
-                <p className="p-4 text-sm text-slate-400">
-                  Cap terme coincideix amb «{query}». Prova amb una paraula més curta.
-                </p>
-              ) : (
-                <dl className="space-y-3">
-                  {filteredTerms.map((term) => (
-                    <div
-                      key={term.ca}
-                      className="rounded-lg border border-slate-800 bg-slate-800/40 p-3"
-                    >
-                      <dt className="text-sm font-semibold text-white">{term.ca}</dt>
-                      {(term.es || term.en) && (
-                        <p className="text-[11px] text-slate-400">
-                          {[term.es, term.en].filter(Boolean).join(' · ')}
-                        </p>
-                      )}
-                      <dd className="mt-1 text-xs leading-relaxed text-slate-300">
-                        {term.definition}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
+              <GlossaryStudy
+                key={`${query}-${glossary.length}`}
+                terms={filteredTerms}
+                allTerms={glossary}
+                query={query}
+              />
             </>
           ) : (
             (section.blocks ?? []).map((block) => (

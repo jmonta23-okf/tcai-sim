@@ -31,6 +31,14 @@ export const LicenseFooter: FC = () => (
         del docent.
       </span>
     </p>
+    <p className="flex items-start gap-1.5">
+      <ShieldCheck size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
+      <span>
+        <strong>MIAE v2.1</strong> — Desenvolupament: <strong>Nivell 4</strong> (cocreació
+        humà-IA) · Ús d’alumnat: <strong>Nivell 0</strong> (sense IA). Governança OKF v0.3:
+        trust/freshness a cada cas (vegeu <code>NOTICE.md</code>).
+      </span>
+    </p>
   </footer>
 );
 

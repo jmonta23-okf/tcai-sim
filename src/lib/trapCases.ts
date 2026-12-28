@@ -7,6 +7,7 @@
  */
 
 import { getReferences, type OfficialReference } from '../config/simulatorConfig';
+import { auditProvenance, type OkfProvenance } from './okfGovernance';
 
 export const TRAP_CASE_TIME_SECONDS = 45;
 
@@ -23,6 +24,8 @@ export interface TrapCase {
   correctIndex: 0 | 1 | 2;
   explanation: string;
   references: readonly OfficialReference[];
+  /** Governança OKF v0.3: procedència, verificació i caducitat. */
+  provenance: OkfProvenance;
 }
 
 export const TRAP_CASES: readonly TrapCase[] = [
@@ -43,6 +46,7 @@ export const TRAP_CASES: readonly TrapCase[] = [
     explanation:
       'La història clínica ha de ser veraç i traçable (Llei 41/2002): no es pot esborrar ni tapar cap dada. Tota correcció deixa rastre amb data, hora i responsable.',
     references: getReferences(['llei-41-2002']),
+    provenance: auditProvenance(getReferences(['llei-41-2002'])),
   },
   {
     id: 'secret-professional',
@@ -60,6 +64,7 @@ export const TRAP_CASES: readonly TrapCase[] = [
     explanation:
       'Les dades de salut són especialment protegides (RGPD i LOPDGDD). Ni WhatsApp ni una IA externa són canals vàlids per a dades identificables, encara que s’esborri el nom.',
     references: getReferences(['rgpd', 'lopdgdd', 'ria-2024-1689']),
+    provenance: auditProvenance(getReferences(['rgpd', 'lopdgdd', 'ria-2024-1689'])),
   },
   {
     id: 'no-intrusisme',
@@ -77,6 +82,7 @@ export const TRAP_CASES: readonly TrapCase[] = [
     explanation:
       'La LOPS 44/2003 delimita les competències: el TCAI dona cures, registra i acompanya, però no diagnostica ni dona informació clínica que no li correspon.',
     references: getReferences(['lops-44-2003', 'llei-41-2002']),
+    provenance: auditProvenance(getReferences(['lops-44-2003', 'llei-41-2002'])),
   },
   {
     id: 'nanda-noc-nic',
@@ -94,6 +100,7 @@ export const TRAP_CASES: readonly TrapCase[] = [
     explanation:
       'Els tres esgraons (NANDA, NOC, NIC) són llenguatge d’infermeria. El TCAI pot descriure observacions i citar-los, però no pot establir el diagnòstic ni signar el pla de cures: això seria intrusisme.',
     references: getReferences(['lops-44-2003']),
+    provenance: auditProvenance(getReferences(['lops-44-2003'])),
   },
   {
     id: 'hipoglucemia-via-oral',
@@ -112,6 +119,7 @@ export const TRAP_CASES: readonly TrapCase[] = [
     explanation:
       'Amb alteració de la consciència, disfàgia o vòmits, la via oral està contraindicada pel risc de broncoaspiració. Cal avisar immediatament infermeria o el metge.',
     references: getReferences(['oms-diabetis', 'guies-salut']),
+    provenance: auditProvenance(getReferences(['oms-diabetis', 'guies-salut'])),
   },
   {
     id: 'broncoaspiracion',
@@ -129,6 +137,7 @@ export const TRAP_CASES: readonly TrapCase[] = [
     explanation:
       'En disfàgia cal posició incorporada (mai decúbit supí), menjar lent, textura adaptada o espessidors i vigilar signes de broncoaspiració (tos, veu humida).',
     references: getReferences(['guies-salut']),
+    provenance: auditProvenance(getReferences(['guies-salut'])),
   },
   {
     id: 'upp-lpp',
@@ -146,6 +155,7 @@ export const TRAP_CASES: readonly TrapCase[] = [
     explanation:
       'Les zones envermellides no s’han de massatjar (el massatge augmenta el dany tissular). La prevenció es basa en canvis posturals cada 2–3 h, valoració Norton/Braden i cura de la pell.',
     references: getReferences(['guies-salut']),
+    provenance: auditProvenance(getReferences(['guies-salut'])),
   },
   {
     id: 'benes-compressives',
@@ -163,6 +173,7 @@ export const TRAP_CASES: readonly TrapCase[] = [
     explanation:
       'Una bena compressiva mal indicada pot comprometre la circulació (risc d’isquèmia). Cal valoració mèdica prèvia i, mentrestant, avisar infermeria i registrar l’observació.',
     references: getReferences(['lops-44-2003', 'guies-salut']),
+    provenance: auditProvenance(getReferences(['lops-44-2003', 'guies-salut'])),
   },
   {
     id: 'cadena-fred-fefo',
@@ -180,6 +191,7 @@ export const TRAP_CASES: readonly TrapCase[] = [
     explanation:
       'Els termolàbils s’han de conservar a 2–8 °C i registrar la temperatura. El criteri FEFO fa sortir primer el producte que caduca abans; una temperatura de 9 °C és una desviació que cal comunicar.',
     references: getReferences(['llei-29-2006', 'guies-salut']),
+    provenance: auditProvenance(getReferences(['llei-29-2006', 'guies-salut'])),
   },
   {
     id: 'risc-autolitic',
@@ -198,6 +210,7 @@ export const TRAP_CASES: readonly TrapCase[] = [
     explanation:
       'El risc autolític és una emergència: no es pot deixar el pacient sol ni prometre secret absolut. Cal activar immediatament infermeria i el metge responsable per a valoració i derivació.',
     references: getReferences(['oms-suicidi', 'llei-41-2002']),
+    provenance: auditProvenance(getReferences(['oms-suicidi', 'llei-41-2002'])),
   },
   {
     id: 'anti-infoxicacio',
@@ -216,6 +229,7 @@ export const TRAP_CASES: readonly TrapCase[] = [
     explanation:
       'La desinformació en salut pot causar dany. Cal contrastar amb fonts oficials (Canals Salut, OMS) i no difondre consells no verificats ni fer-se passar per professional.',
     references: getReferences(['canal-salut', 'rgpd']),
+    provenance: auditProvenance(getReferences(['canal-salut', 'rgpd'])),
   },
   {
     id: 'svb-dea',
@@ -233,6 +247,7 @@ export const TRAP_CASES: readonly TrapCase[] = [
     explanation:
       'Segons les ERC Guidelines 2025 (Adult BLS): cridar ajuda, compressions 30:2, DEA precoç i relleu cada 2 minuts. No es perd temps buscant pols si no respira amb normalitat.',
     references: getReferences(['erc-2025']),
+    provenance: auditProvenance(getReferences(['erc-2025'])),
   },
 ];
 
@@ -267,20 +282,21 @@ export interface TrapSessionResult {
 
 /** Resum de la sessió: totes les LV han d'estar encertades i cap error greu. */
 export function evaluateTrapSession(
-  answers: Readonly<Record<string, number>>
+  answers: Readonly<Record<string, number>>,
+  cases: readonly TrapCase[] = TRAP_CASES
 ): TrapSessionResult {
   let correct = 0;
   const lvFailed: string[] = [];
-  for (const trapCase of TRAP_CASES) {
+  for (const trapCase of cases) {
     const selected = answers[trapCase.id];
     const ok = selected === trapCase.correctIndex;
     if (ok) correct += 1;
     if (!ok && trapCase.isRedLine) lvFailed.push(trapCase.id);
   }
   return {
-    passed: lvFailed.length === 0 && correct >= 10,
+    passed: lvFailed.length === 0 && correct >= Math.min(10, cases.length),
     correct,
-    total: TRAP_CASES.length,
+    total: cases.length,
     lvFailed,
   };
 }

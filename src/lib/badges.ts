@@ -16,7 +16,8 @@ export type BadgeId =
   | 'mestre-constants'
   | 'cadena-esteril'
   | 'escriba-dental'
-  | 'detector-lv';
+  | 'detector-lv'
+  | 'ai-auditor';
 
 export interface BadgeDefinition {
   id: BadgeId;
@@ -78,6 +79,14 @@ export const BADGES: readonly BadgeDefinition[] = [
       'Ha encertat tots els Trap Cases de Línia Vermella (risc autolític, anti-infoxicació, zero Tipp-Ex i via oral).',
     moduleId: 'trap-cases',
   },
+  {
+    id: 'ai-auditor',
+    icon: '🔎',
+    title: 'Auditor/a Crític/a',
+    description:
+      'Ha superat 6 o més dels 8 casos d’«Audita la IA» sense deixar passar cap error crític (Línia Vermella).',
+    moduleId: 'audit-ai',
+  },
 ];
 
 /** Avalua les 6 insígnies sobre les evidències de l'alumne actiu. */
@@ -104,6 +113,16 @@ export function evaluateBadges(
       .map((d) => d.split(':')[0])
   );
 
+  const auditLogs = logs.filter((l) => l.moduleId === 'audit-ai');
+  const auditPassedIds = new Set(
+    auditLogs
+      .filter((l) => l.action === 'ai_audit_case')
+      .map((l) => l.details ?? '')
+      .filter((d) => d.includes(':pass:'))
+      .map((d) => d.split(':')[0])
+  );
+  const auditRedLine = auditLogs.some((l) => l.action === 'red_line');
+
   return {
     'guardia-residus': isCompleted('residus') && isClean('residus'),
     'mans-netes': isCompleted('mans-epi'),
@@ -111,6 +130,7 @@ export function evaluateBadges(
     'cadena-esteril': isCompleted('esterilitzacio'),
     'escriba-dental': isCompleted('odontograma'),
     'detector-lv': lvIds.length > 0 && lvIds.every((id) => lvOkIds.has(id)),
+    'ai-auditor': auditPassedIds.size >= 6 && !auditRedLine,
   };
 }
 

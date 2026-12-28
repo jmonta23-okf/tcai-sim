@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { simulatorConfig } from '../../config/simulatorConfig';
+import { AI_AUDIT_CASES } from '../aiAuditCases';
 import { BADGES } from '../badges';
 import { DICTATION_CASES, SURFACES, TOOTH_STATES } from '../odontogram';
 import {
@@ -21,6 +22,7 @@ const ALL_TEXT = JSON.stringify({
   sterilization: { INSTRUMENTS, STERILIZATION_CHAIN, CONTROLS, SPAULDING_LABELS },
   odontogram: { DICTATION_CASES, SURFACES, TOOTH_STATES },
   trapCases: TRAP_CASES,
+  aiAuditCases: AI_AUDIT_CASES,
   badges: BADGES,
 });
 
@@ -102,8 +104,8 @@ describe('RIA / OIA i privadesa', () => {
     expect(simulatorConfig.okfNodeId).toBe('TCAI-SIM-01');
   });
 
-  it('les insígnies són 6 i totes tenen mòdul i descripció', () => {
-    expect(BADGES).toHaveLength(6);
+  it('les insígnies són 7 i totes tenen mòdul i descripció', () => {
+    expect(BADGES).toHaveLength(7);
     for (const badge of BADGES) {
       expect(badge.moduleId.length).toBeGreaterThan(0);
       expect(badge.description.length).toBeGreaterThan(20);

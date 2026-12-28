@@ -63,7 +63,7 @@ export const simulatorConfig: SimulatorConfig = {
   id: 'tcai-sim',
   name: 'TCAI-SIM · Hospital Blanxart',
   shortName: 'TCAI-SIM',
-  version: '1.0.0',
+  version: '1.1.0',
   cycle: 'CFGM Cures Auxiliars d’Infermeria (TCAI)',
   cycleCode: 'TCAI',
   legalFramework:
@@ -128,6 +128,15 @@ export const simulatorConfig: SimulatorConfig = {
       route: '/trap-cases',
       allowedRoles: ['student'],
       otTags: ['OT1', 'OT7', 'OT8', 'OT13'],
+    },
+    {
+      id: 'audit-ai',
+      label: '7 · Audita la IA',
+      description:
+        'Auditoria de respostes plausibles d’una IA de propòsit general: detectar errors crítics, classificar-los i contrastar-los amb fonts oficials.',
+      route: '/audita-la-ia',
+      allowedRoles: ['student'],
+      otTags: ['OT1', 'OT7'],
     },
     {
       id: 'teacher',

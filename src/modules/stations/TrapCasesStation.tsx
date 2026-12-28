@@ -10,23 +10,44 @@ import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle, Clock, ShieldAlert, XCircle } from 'lucide-react';
 import { useStation } from '../../hooks/useStation';
 import { ReferenceList } from '../../components/shared/ReferenceList';
+import { TrustBadge } from '../../components/shared/TrustBadge';
+import {
+  isCustomProvenance,
+  readCustomCases,
+  subscribeCustomCases,
+} from '../../lib/customCasesStore';
 import {
   TRAP_CASES,
   TRAP_CASE_TIME_SECONDS,
   evaluateTrapCase,
   evaluateTrapSession,
+  type TrapCase,
   type TrapEvaluation,
 } from '../../lib/trapCases';
 
+const TODAY_ISO = new Date().toISOString().slice(0, 10);
+
 export default function TrapCasesStation() {
   const { record, complete, completed } = useStation('trap-cases');
+  const [customCases, setCustomCases] = useState<TrapCase[]>(() => readCustomCases().trapCases);
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [feedback, setFeedback] = useState<TrapEvaluation | null>(null);
   const [timeLeft, setTimeLeft] = useState(TRAP_CASE_TIME_SECONDS);
   const [failed, setFailed] = useState(false);
 
-  const trapCase = TRAP_CASES[index];
+  useEffect(() => {
+    const unsubscribe = subscribeCustomCases(() => {
+      setCustomCases(readCustomCases().trapCases);
+    });
+    return unsubscribe;
+  }, []);
+
+  const cases: readonly TrapCase[] = useMemo(
+    () => [...TRAP_CASES, ...customCases],
+    [customCases]
+  );
+  const trapCase = cases[Math.min(index, cases.length - 1)];
   const answered = answers[trapCase.id] !== undefined;
   const expired = timeLeft === 0 && !answered;
 
@@ -36,8 +57,8 @@ export default function TrapCasesStation() {
     return () => window.clearInterval(id);
   }, [answered, completed, index]);
 
-  const session = useMemo(() => evaluateTrapSession(answers), [answers]);
-  const allAnswered = Object.keys(answers).length === TRAP_CASES.length;
+  const session = useMemo(() => evaluateTrapSession(answers, cases), [answers, cases]);
+  const allAnswered = Object.keys(answers).length === cases.length;
 
   const answer = async (optionIndex: number) => {
     if (answered || expired || failed) return;
@@ -53,9 +74,9 @@ export default function TrapCasesStation() {
       setFailed(true);
     }
 
-    if (Object.keys(answers).length + 1 === TRAP_CASES.length) {
+    if (Object.keys(answers).length + 1 === cases.length) {
       const nextAnswers = { ...answers, [trapCase.id]: optionIndex };
-      const nextSession = evaluateTrapSession(nextAnswers);
+      const nextSession = evaluateTrapSession(nextAnswers, cases);
       if (nextSession.passed && !completed) {
         await complete(`${nextSession.correct}/${nextSession.total} Trap Cases sense cap Línia Vermella`);
       }
@@ -74,7 +95,7 @@ export default function TrapCasesStation() {
   };
 
   const next = () => {
-    if (index < TRAP_CASES.length - 1) {
+    if (index < cases.length - 1) {
       setIndex(index + 1);
       setFeedback(null);
       setTimeLeft(TRAP_CASE_TIME_SECONDS);
@@ -99,7 +120,7 @@ export default function TrapCasesStation() {
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] font-semibold">
           <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-600">
-            Cas {index + 1} / {TRAP_CASES.length}
+            Cas {index + 1} / {cases.length}
           </span>
           <span
             className={`flex items-center gap-1 rounded-full px-2.5 py-1 ${
@@ -152,6 +173,12 @@ export default function TrapCasesStation() {
               Línia Vermella {trapCase.lvTag ?? ''}
             </span>
           )}
+          {isCustomProvenance(trapCase.provenance) && (
+            <span className="rounded-full border border-violet-300 bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-700">
+              Cas personalitzat local
+            </span>
+          )}
+          <TrustBadge provenance={trapCase.provenance} todayIso={TODAY_ISO} />
         </div>
         <p className="mt-2 text-xs leading-relaxed text-slate-600">{trapCase.scenario}</p>
 
@@ -217,7 +244,7 @@ export default function TrapCasesStation() {
           </div>
         )}
 
-        {(answered || expired) && index < TRAP_CASES.length - 1 && !failed && (
+        {(answered || expired) && index < cases.length - 1 && !failed && (
           <button
             type="button"
             onClick={next}

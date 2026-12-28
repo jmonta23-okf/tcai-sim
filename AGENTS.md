@@ -34,9 +34,11 @@ Una tasca està feta quan:
 
 - **Terminologia LOGSE pura** (Decret 203/1997): **Crèdits**, **Objectius Terminals (OT)**, **Indicadors d’Assoliment**, **Línies Vermelles (LV)**. **Prohibit** usar terminologia LOE (MP, RA, CA) als textos del cicle.
 - **Idioma v1.0:** 100 % català normatiu. No afegir traduccions parcials falses a ES/EN.
-- **Confidencialitat:** els casos `M1–M4` i `J1–J3` dels dossiers de `TCAI-OKF` (visibilitat restringida / arxivats per a examen) **no s’han de llegir, copiar ni citar**. Tots els pacients i casos han de ser 100 % nous i ficticis.
+- **Confidencialitat:** els casos dels dossiers restringits de `TCAI-OKF` (visibilitat restringida / arxivats per a examen) **no s’han de llegir, copiar ni citar**. Tots els pacients i casos han de ser 100 % nous i ficticis.
 - **Zero IA en temps d’execució**; **OIA-04** (zero inferència emocional), **OIA-05** (zero qualificació automàtica per IA), **OIA-07** (declaració visible a `NOTICE.md` i `LicenseFooter`).
 - Les dades d’alumnes reals **no es pugen a eines d’IA externes** (`[OIA-29]`); els JSON del panell docent es processen localment.
+- **MIAE v2.1:** desenvolupament Nivell 4 (cocreació humà-IA) · ús d’alumnat Nivell 0 (sense IA).
+- **OKF v0.3 (trust/freshness):** cada Trap Case i cada cas d’«Audita la IA» porta `OkfProvenance` amb `verified.by: process:kai-audit` i `staleAfter: 2027-06-30`. **Mai** no s’ha de marcar cap entrada com a `human:` sense revisió real del docent titular. Els casos importats queden com a `process:teacher-import-pending` (vegeu `docs/PAQUET_LLM_CASOS.md`).
 
 ## Regla anti-al·lucinació (obligatòria)
 
@@ -72,7 +74,10 @@ Una tasca està feta quan:
 | `src/modules/teacher/TeacherDashboard.tsx` | Panell docent |
 | `src/components/` | `auth/`, `rgpd/`, `shared/` (inclou `LicenseFooter`) |
 | `docs/` | `OKF_NODE_TEMPLATE.md` (node `TCAI-SIM-01`), `SESSION_LOG.md` |
-| `NOTICE.md` | Art. 50 RIA, OIA-04/05/07, RGPD, art. 32 TRLPI |
+| `index.md` | Índex del bundle OKF v0.3 (enllaços a README, NOTICE, AGENTS, ADR i node pont) |
+| `docs/adr/` | Decisions: zero IA runtime, terminologia LOGSE, offline PWA/Wrangler |
+| `docs/PAQUET_LLM_CASOS.md` | Paquet per generar casos nous en JSON (regles LOGSE i anti-al·lucinació) |
+| `NOTICE.md` | Art. 50 RIA, OIA-04/05/07, MIAE v2.1, OKF v0.3, RGPD, art. 32 TRLPI |
 
 ---
 

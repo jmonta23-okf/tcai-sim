@@ -1,7 +1,7 @@
 {
   "name": "tcai-sim",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "TCAI-SIM · Hospital / Residència Blanxart — simulador web local del CFGM de Cures Auxiliars d'Infermeria (LOGSE, Decret 203/1997) amb 6 estacions interactives, Línies Vermelles i odontograma FDI.",
   "license": "GPL-3.0-only",
   "type": "module",

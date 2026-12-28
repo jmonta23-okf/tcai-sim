@@ -26,9 +26,11 @@
 | **OIA-04** | **Zero inferència emocional**: l’aplicació no analitza emocions, to de veu, text lliure ni comportament per inferir estats afectius. La reflexió metacognitiva és text lliure que només llegeix el docent. |
 | **OIA-05** | **Zero qualificació automàtica per IA**: les insígnies i els percentatges són formatius i orientatius; la qualificació oficial és sempre competència del docent. |
 | **OIA-07** | **Declaració visible**: aquesta nota i el `LicenseFooter` de la interfície declaren l’absència d’IA en temps d’execució. |
+| **MIAE v2.1** | **Desenvolupament: Nivell 4** (cocreació humà-IA amb revisió docent final) · **Ús d’alumnat: Nivell 0** (sense IA en temps d’execució). |
+| **OKF v0.3** | **Trust/freshness**: cada Trap Case i cada cas d’«Audita la IA» porta procedència `OkfProvenance` (`generated`, `verified`, `staleAfter`, `sources`). La verificació automàtica és sempre `process:kai-audit`; només el prefix `human:` compta com a revisió docent. Els casos importats queden com a `process:teacher-import-pending`. |
 | **OIA-08 / OIA-10 / OIA-29** | Revisió humana obligatòria de continguts pedagògics i normatius; cap agent no valida normativa pel seu compte; les dades d’alumnes no es pugen a eines d’IA externes. |
 
-### 1.3 Ús d’IA durant el desenvolupament
+### 1.3 Ús d’IA durant el desenvolupament (MIAE v2.1 · Nivell 4)
 
 El simulador s’ha **dissenyat i programat amb assistència d’eines d’IA com a suport de desenvolupament** (generació i revisió de codi, redacció i revisió de documentació). El procés ha estat **home-màquina (human-in-the-loop)**:
 

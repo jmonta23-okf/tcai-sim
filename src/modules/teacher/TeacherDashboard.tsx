@@ -40,6 +40,17 @@ import {
 import { computeEvidence } from '../../lib/evidence';
 import { datedFilename, downloadText } from '../../lib/download';
 import { DataSensitivityWarning } from '../../components/rgpd/DataSensitivityWarning';
+import { TrustBadge } from '../../components/shared/TrustBadge';
+import {
+  addCustomCases,
+  clearCustomCases,
+  readCustomCases,
+  subscribeCustomCases,
+  type StoredCustomCases,
+} from '../../lib/customCasesStore';
+import { parseCustomCasesJson } from '../../lib/customCasesSchema';
+
+const TODAY_ISO = new Date().toISOString().slice(0, 10);
 
 function formatMeanDuration(ms: number | null): string {
   if (ms === null) return '—';
@@ -63,6 +74,10 @@ export const TeacherDashboard: FC = () => {
   const [aliasInput, setAliasInput] = useState('');
   const [niaInput, setNiaInput] = useState('');
   const [aliasError, setAliasError] = useState<string | null>(null);
+  const [customCases, setCustomCases] = useState<StoredCustomCases>(() => readCustomCases());
+  const [customInput, setCustomInput] = useState('');
+  const [customErrors, setCustomErrors] = useState<string[]>([]);
+  const [customMessage, setCustomMessage] = useState<string | null>(null);
 
   const loadAliasMap = useCallback(async () => {
     try {
@@ -71,6 +86,13 @@ export const TeacherDashboard: FC = () => {
     } catch {
       setAliasMap([]);
     }
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = subscribeCustomCases(() => {
+      setCustomCases(readCustomCases());
+    });
+    return unsubscribe;
   }, []);
 
   useEffect(() => {
@@ -220,8 +242,48 @@ export const TeacherDashboard: FC = () => {
     );
   };
 
-  return (
-    <section className="space-y-4" data-teacher-dashboard>
+
+  const importCustomJson = (text: string) => {
+    const res = parseCustomCasesJson(text, TODAY_ISO);
+    if (!res.ok) {
+      setCustomErrors(res.errors);
+      setCustomMessage(null);
+      return;
+    }
+    const next = addCustomCases(res.bundle);
+    setCustomCases(next);
+    setCustomErrors([]);
+    setCustomMessage(
+      `Importats ${res.bundle.trapCases.length + res.bundle.aiAuditCases.length} casos personalitzats (només locals, pendents de revisió docent).`
+    );
+    setCustomInput('');
+  };
+
+  const handleCustomFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      importCustomJson(text);
+    } catch {
+      setCustomErrors(['No s’ha pogut llegir el fitxer.']);
+      setCustomMessage(null);
+    }
+  };
+
+  const wipeCustomCases = () => {
+    clearCustomCases();
+    setCustomCases(readCustomCases());
+    setCustomErrors([]);
+    setCustomMessage('Casos personalitzats locals esborrats.');
+  };
+
+  const customTrapCount = customCases.trapCases.length;
+  const customAuditCount = customCases.aiAuditCases.length;
+
+  return (    <section className="space-y-4" data-teacher-dashboard>
       <div className="rounded-xl border border-slate-200 bg-white p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -501,6 +563,111 @@ export const TeacherDashboard: FC = () => {
               </tbody>
             </table>
           </div>
+        )}
+      </div>
+
+      <div className="rounded-xl border border-slate-200 bg-white p-5">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+          Casos personalitzats (només locals)
+        </h3>
+        <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+          Importa un fitxer .json o enganxa el JSON generat amb el{' '}
+          <code>docs/PAQUET_LLM_CASOS.md</code>. Els casos es desen només en aquest navegador i
+          queden marcats com a <strong>pendents de revisió docent</strong> abans d’usar-se a examen
+          (mai no es marquen com a validats per una persona).
+        </p>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <label className="cursor-pointer rounded-md border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50">
+            Importa un .json de casos
+            <input
+              type="file"
+              accept=".json,application/json"
+              className="sr-only"
+              onChange={(e) => void handleCustomFile(e)}
+            />
+          </label>
+          {customTrapCount + customAuditCount > 0 && (
+            <button
+              type="button"
+              onClick={wipeCustomCases}
+              className="flex items-center gap-1 rounded-md border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100"
+            >
+              <Trash2 size={12} aria-hidden="true" />
+              Esborra els casos personalitzats ({customTrapCount + customAuditCount})
+            </button>
+          )}
+        </div>
+
+        <label htmlFor="custom-json" className="mt-3 block text-[11px] font-semibold text-slate-600">
+          O enganxa el JSON aquí
+        </label>
+        <textarea
+          id="custom-json"
+          value={customInput}
+          onChange={(e) => setCustomInput(e.target.value)}
+          rows={4}
+          placeholder='{ "cases": [ { "kind": "trap-case", … } ] }'
+          className="mt-1 w-full rounded-md border border-slate-300 p-2 font-mono text-[11px] focus:border-blue-600 focus:outline-none"
+        />
+        <div className="mt-2">
+          <button
+            type="button"
+            disabled={customInput.trim() === ''}
+            onClick={() => importCustomJson(customInput)}
+            className="rounded-md bg-blue-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-50"
+          >
+            Valida i importa
+          </button>
+        </div>
+
+        {customErrors.length > 0 && (
+          <div role="alert" className="mt-2 rounded-md bg-red-50 p-3 text-[11px] text-red-700">
+            <p className="font-bold">JSON no vàlid:</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5">
+              {customErrors.map((err) => (
+                <li key={err}>{err}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {customMessage && (
+          <p role="status" className="mt-2 text-[11px] font-semibold text-emerald-700">
+            {customMessage}
+          </p>
+        )}
+
+        {customTrapCount + customAuditCount > 0 && (
+          <ul className="mt-3 space-y-1.5">
+            {customCases.trapCases.map((c) => (
+              <li
+                key={`trap-${c.id}`}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-100 bg-slate-50 px-3 py-2 text-xs"
+              >
+                <span>
+                  <span className="font-semibold text-slate-800">{c.title}</span>{' '}
+                  <span className="text-[10px] text-slate-400">
+                    · Trap Case · {c.id}
+                  </span>
+                </span>
+                <TrustBadge provenance={c.provenance} todayIso={TODAY_ISO} />
+              </li>
+            ))}
+            {customCases.aiAuditCases.map((c) => (
+              <li
+                key={`audit-${c.id}`}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-100 bg-slate-50 px-3 py-2 text-xs"
+              >
+                <span>
+                  <span className="font-semibold text-slate-800">{c.title}</span>{' '}
+                  <span className="text-[10px] text-slate-400">
+                    · Audita la IA · {c.id}
+                  </span>
+                </span>
+                <TrustBadge provenance={c.provenance} todayIso={TODAY_ISO} />
+              </li>
+            ))}
+          </ul>
         )}
       </div>
     </section>

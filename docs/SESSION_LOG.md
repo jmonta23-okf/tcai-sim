@@ -42,3 +42,52 @@ terminologia LOGSE pura.
 - Revisió docent de les cites normatives (DOGC/BOE) abans de publicar.
 - Publicar la demo a Cloudflare Workers (`wrangler.jsonc` ja té `name: tcai-sim`).
 - Auditoria formal d’accessibilitat (axe/Lighthouse) pendent.
+
+---
+
+## Sessió 2 · 2026-12-28 · Sprint v1.1.0 — «Audita la IA», OKF v0.3, Paquet LLM i Flashcards
+
+**Objectiu:** afegir l’estació #7 «Audita la IA», la governança real OKF v0.3
+(trust/freshness), l’importador local de casos del docent i el repàs espaiat del glossari.
+
+### Què s’ha creat
+
+- **Estació 7 · Audita la IA** (`src/lib/aiAuditCases.ts` + `src/modules/stations/AuditAiStation.tsx`):
+  8 casos nous i ficticis amb 4 afirmacions clicables (1–2 falses), 4 categories d’error
+  (`seguretat`, `normativa`, `intrusisme`, `concepte`), puntuació, falsos positius, hard gate
+  **Línia Vermella** si es deixa passar un error crític, `ReferenceList` oficial i nota
+  transparent OIA-29 («cap IA s’executa en temps real»).
+- **7a insígnia** `ai-auditor` («Auditor/a Crític/a»): ≥ 6/8 casos superats sense cap LV.
+- **Governança OKF v0.3** (`src/lib/okfGovernance.ts`): `OkfProvenance` (`generated`, `verified`,
+  `staleAfter`, `sources`), `trustStatus()` amb `human-reviewed` / `machine-confirmed` / `stale` /
+  `unverified`, `validateProvenance()`, `auditProvenance()` i `importPendingProvenance()`.
+  Aplicat als 12 Trap Cases i als 8 casos d’Audita la IA (`verified.by: process:kai-audit`,
+  `staleAfter: 2027-06-30`). Cap entrada marcada com a `human:`.
+- **`TrustBadge.tsx`**: xip discret amb l’estat real i la data de caducitat.
+- **Fitxers OKF v0.3**: `index.md` (índex del bundle), `docs/adr/0001-zero-ia-runtime.md`,
+  `0002-terminologia-logse.md`, `0003-offline-pwa-wrangler.md` i `docs/OKF_NODE_TCAI-SIM-01.md`
+  (node pont per al vault `TCAI-OKF`, Crèdits coberts, MIAE v2.1).
+- **MIAE v2.1** a `NOTICE.md` i `LicenseFooter`: Desenvolupament Nivell 4 (cocreació humà-IA) ·
+  Ús d’alumnat Nivell 0 (sense IA).
+- **Paquet LLM** (`docs/PAQUET_LLM_CASOS.md`) i **importador local** (`customCasesSchema.ts` amb
+  zod + `customCasesStore.ts` en localStorage): valida JSON de Trap Cases i d’Audita la IA, força
+  `process:teacher-import-pending`, apareix al panell docent («Casos personalitzats») i a les
+  estacions amb el distintiu «Cas personalitzat local».
+- **Flashcards** al `DocumentationModal` (Llista / Targetes, Anterior / Següent / Aleatori /
+  «Encara no la sé») i **exportació Anki** `.tsv` (UTF-8 BOM, 2 columnes, `glossaryAnki.ts`).
+- **Tests**: 4 fitxers nous (`aiAudit`, `okfGovernance`, `customCases`, `glossaryAnki`); total
+  **16 fitxers / 175 tests**.
+
+### Verificacions
+
+- `npx tsc -b` → 0 errors.
+- `npm run lint` → 0 errors i 0 warnings.
+- `npm test` → 16 fitxers / 175 tests en verd.
+- `npm run build` → `dist/` < 2 MB, `dist/sw.js` regenerat.
+- Versió **1.1.0** a `package.json`, `package-lock.json`, `simulatorConfig.ts` i aquest registre.
+
+### Oberts / següents passos
+
+- Revisió docent titular dels 20 casos (12 + 8) per passar de `machine-confirmed` a
+  `human-reviewed` (canviar `verified.by` a `human:<docent>`).
+- Publicar la demo a Cloudflare Workers (`wrangler.jsonc` ja té `name: tcai-sim`).

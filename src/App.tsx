@@ -17,6 +17,7 @@ import VitalsStation from './modules/stations/VitalsStation';
 import SterilizationStation from './modules/stations/SterilizationStation';
 import OdontogramStation from './modules/stations/OdontogramStation';
 import TrapCasesStation from './modules/stations/TrapCasesStation';
+import AuditAiStation from './modules/stations/AuditAiStation';
 
 const ROLE_LABEL: Record<string, string> = {
   student: 'Alumne TCAI',
@@ -32,6 +33,7 @@ const STATION_COMPONENTS: Record<string, FC> = {
   esterilitzacio: SterilizationStation,
   odontograma: OdontogramStation,
   'trap-cases': TrapCasesStation,
+  'audit-ai': AuditAiStation,
 };
 
 export default function App() {

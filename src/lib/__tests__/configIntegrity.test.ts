@@ -72,7 +72,7 @@ describe('configIntegrity: simulatorConfig de TCAI-SIM', () => {
   it('identitat bàsica completa', () => {
     expect(simulatorConfig.id).toBe('tcai-sim');
     expect(simulatorConfig.name).toContain('TCAI-SIM');
-    expect(simulatorConfig.version).toBe('1.0.0');
+    expect(simulatorConfig.version).toBe('1.1.0');
     expect(simulatorConfig.cycleCode).toBe('TCAI');
     expect(simulatorConfig.cycle).toContain('Cures Auxiliars d’Infermeria');
     expect(simulatorConfig.okfNodeId).toBe('TCAI-SIM-01');
@@ -81,9 +81,9 @@ describe('configIntegrity: simulatorConfig de TCAI-SIM', () => {
     expect(simulatorConfig.demoUrl.startsWith('https://')).toBe(true);
   });
 
-  it('les 6 estacions més el panell docent amb rols vàlids', () => {
+  it('les 7 estacions més el panell docent amb rols vàlids', () => {
     const stations = simulatorConfig.modules.filter((m) => m.id !== 'teacher');
-    expect(stations).toHaveLength(6);
+    expect(stations).toHaveLength(7);
     expect(stations.map((m) => m.id)).toEqual([
       'residus',
       'mans-epi',
@@ -91,6 +91,7 @@ describe('configIntegrity: simulatorConfig de TCAI-SIM', () => {
       'esterilitzacio',
       'odontograma',
       'trap-cases',
+      'audit-ai',
     ]);
     for (const mod of simulatorConfig.modules) {
       expect(mod.route.startsWith('/')).toBe(true);
@@ -104,7 +105,8 @@ describe('configIntegrity: simulatorConfig de TCAI-SIM', () => {
     expect(teacher?.allowedRoles).toEqual(['teacher']);
   });
 
-  it('glossari TCAI de 20 termes o més', () => {
+  it('glossari TCAI de 24 termes', () => {
+    expect(simulatorConfig.glossaryTerms).toHaveLength(24);
     expect(simulatorConfig.glossaryTerms.length).toBeGreaterThanOrEqual(20);
     for (const term of simulatorConfig.glossaryTerms) {
       expect(term.ca.length).toBeGreaterThan(1);
@@ -141,7 +143,7 @@ describe('configIntegrity: package.json', () => {
 
   it('metadades i llicència GPL-3.0-only', () => {
     expect(pkg.name).toBe('tcai-sim');
-    expect(pkg.version).toBe('1.0.0');
+    expect(pkg.version).toBe('1.1.0');
     expect(pkg.license).toBe('GPL-3.0-only');
   });
 

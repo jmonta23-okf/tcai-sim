@@ -9,7 +9,7 @@ id: TCAI-SIM-01
 type: Simulador
 title: "TCAI-SIM · Hospital / Residència Blanxart"
 short_name: "TCAI-SIM"
-version: "1.0.0"
+version: "1.1.0"
 status: actiu
 license: CC BY-SA 4.0
 cycle: "CFGM Cures Auxiliars d'Infermeria (TCAI)"
