@@ -1,0 +1,303 @@
+/**
+ * DocumentationModal.tsx — visor de documentació 100 % offline.
+ *
+ * 4 pestanyes configurables (per defecte: guia ràpida, manual de l'estudiant,
+ * guia docent i glossari) amb glossari cercable insensible a accents i
+ * majúscules (NFD). Accessible: role="dialog", aria-modal, Escape, focus
+ * inicial dins el diàleg i retorn del focus en tancar.
+ */
+
+import { useMemo, useState, type FC, type ReactNode } from 'react';
+import { BookOpen, Globe, GraduationCap, Presentation, Search, X } from 'lucide-react';
+import { simulatorConfig, type GlossaryTerm } from '../../config/simulatorConfig';
+import { filterGlossaryTerms } from '../../lib/glossarySearch';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
+
+export interface DocBlock {
+  heading: string;
+  paragraphs?: string[];
+  bullets?: string[];
+}
+
+export interface DocTab {
+  id: string;
+  title: string;
+  subtitle?: string;
+  /** Si és `glossary`, la pestanya mostra el glossari cercable. */
+  kind?: 'content' | 'glossary';
+  blocks?: DocBlock[];
+}
+
+const DEFAULT_DOC_TABS: readonly DocTab[] = [
+  {
+    id: 'guia',
+    title: 'Guia ràpida',
+    subtitle: 'Com funciona TCAI-SIM en tres minuts',
+    blocks: [
+      {
+        heading: 'Què és aquest simulador',
+        paragraphs: [
+          `${simulatorConfig.name} (${simulatorConfig.okfNodeId}) és un simulador web local per practicar procediments del Cicle Formatiu de Grau Mitjà de Cures Auxiliars d’Infermeria (TCAI) segons el Decret 203/1997. Funciona sense connexió i no envia dades a cap servidor.`,
+          'Té 6 estacions interactives: residus sanitaris, higiene de mans i EPIs, constants vitals i balanç hídric, esterilització i Spaulding, odontograma FDI i Trap Cases amb Línies Vermelles.',
+        ],
+      },
+      {
+        heading: 'Flux de treball',
+        bullets: [
+          'Entra amb un codi o àlies d’alumne (A01, A02…), mai amb el nom real ni el DNI.',
+          'Fes les estacions: cada acció queda registrada localment (IndexedDB) com a evidència.',
+          'Obre el resum, escriu la reflexió metacognitiva i exporta el JSON anonimitzat.',
+          'El docent importa els JSON/CSV al panell docent, que valida amb zod i deduplica.',
+        ],
+      },
+      {
+        heading: 'Línies Vermelles (LV)',
+        paragraphs: [
+          'Algunes accions són inacceptables en la pràctica real (un punxant al Grup I, vaselina amb oxigen, retirar la mascareta abans dels guants, donar via oral amb disfàgia…). Quan cau una Línia Vermella, l’estació se suspèn i s’explica el perquè.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'manual',
+    title: 'Manual de l’estudiant',
+    subtitle: 'Ús diari, privadesa i resolució de problemes',
+    blocks: [
+      {
+        heading: 'Privadesa de les dades',
+        paragraphs: [
+          'Tot es guarda al navegador: la base de dades local (IndexedDB), el perfil d’alumne i la reflexió. L’exportació és anonimitzada per defecte i només conté el codi/àlies.',
+          'Si necessites esborrar-ho tot (ordinador compartit, fi de pràctica), fes servir el botó «Pànic RGPD»: demana escriure ESBORRAR i buida IndexedDB, localStorage, sessionStorage i les cachés del Service Worker.',
+        ],
+      },
+      {
+        heading: 'Què és cada estació',
+        bullets: [
+          '1 · Residus: Grups I–IV del Decret 27/1999; punxants i citotòxics mai als grups I o II.',
+          '2 · Mans i EPIs: els 5 moments de l’OMS, col·locació i retirada segura, i tipus d’aïllament.',
+          '3 · Constants: inflat de la TA, oxigenoteràpia (MPOC 88–92 %), hidratant hidrosoluble i balanç hídric.',
+          '4 · Esterilització: Spaulding, cadena i controls físic, químic i biològic.',
+          '5 · Odontograma: registre FDI del dictat de l’odontòleg (mai no diagnostiques).',
+          '6 · Trap Cases: 12 situacions amb temporitzador i Línies Vermelles.',
+        ],
+      },
+      {
+        heading: 'Si alguna cosa no va',
+        bullets: [
+          'Si no apareix la versió nova, usa el botó «Actualitza» de l’avís inferior.',
+          'Si has canviat de codi d’alumne, les evidències anteriors queden associades al codi antic.',
+          'El PIN docent és només un bloqueig d’UX: no protegeix dades sensibles.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'docent',
+    title: 'Guia docent',
+    subtitle: 'Panell docent, avaluació i RGPD',
+    blocks: [
+      {
+        heading: 'Panell docent',
+        paragraphs: [
+          'El panell importa fitxers .json (un per alumne) i .csv d’accions. Cada fitxer es valida amb zod, s’informa dels errors de format i els payloads del mateix codi es dedupliquen conservant l’exportació més recent.',
+          'Els KPIs de temps mitjà només es calculen amb logs que informin durationMs; si cap log no en porta, es mostra «—».',
+        ],
+      },
+      {
+        heading: 'Avaluació per evidències i LOGSE',
+        bullets: [
+          'Les evidències surten dels registres reals de l’alumnat (accions, errors, durada) i es relacionen amb els Objectius Terminals (OT).',
+          'Les 6 insígnies són formatives i orientatives: no substitueixen l’avaluació del docent.',
+          'El mapa àlies↔NIA és opcional, local del docent i no s’exporta mai amb els payloads.',
+          'OIA-04: cap inferència emocional. OIA-05: cap qualificació automàtica per IA. OIA-07: declaració visible a NOTICE.md i al peu de pàgina.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'glossari',
+    title: 'Glossari',
+    subtitle: 'Termes clau del cicle TCAI',
+    kind: 'glossary',
+  },
+];
+
+const TAB_ICONS: Record<string, ReactNode> = {
+  guia: <BookOpen className="w-4 h-4" aria-hidden="true" />,
+  manual: <GraduationCap className="w-4 h-4" aria-hidden="true" />,
+  docent: <Presentation className="w-4 h-4" aria-hidden="true" />,
+  glossari: <Globe className="w-4 h-4" aria-hidden="true" />,
+};
+
+interface DocumentationModalProps {
+  open: boolean;
+  onClose: () => void;
+  /** Pestanyes configurables; si no s'informa, les 4 per defecte. */
+  tabs?: readonly DocTab[];
+  /** Termes del glossari; per defecte els de `simulatorConfig.glossaryTerms`. */
+  glossary?: readonly GlossaryTerm[];
+}
+
+export const DocumentationModal: FC<DocumentationModalProps> = ({
+  open,
+  onClose,
+  tabs = DEFAULT_DOC_TABS,
+  glossary = simulatorConfig.glossaryTerms,
+}) => {
+  const [activeTab, setActiveTab] = useState(tabs[0]?.id ?? 'guia');
+  const [query, setQuery] = useState('');
+  const dialogRef = useDialogA11y(open, onClose);
+
+  const filteredTerms = useMemo(() => filterGlossaryTerms(glossary, query), [glossary, query]);
+
+  if (!open) return null;
+
+  const section = tabs.find((t) => t.id === activeTab) ?? tabs[0];
+  if (!section) return null;
+  const isGlossary = section.kind === 'glossary';
+
+  return (
+    <div
+      className="fixed inset-0 z-[150] flex items-center justify-center bg-slate-900/75 p-4"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="docs-modal-title"
+        className="flex h-full max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-200 shadow-2xl outline-none"
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-slate-700 px-5 py-4">
+          <div>
+            <h2 id="docs-modal-title" className="text-lg font-bold text-white">
+              Documentació · {simulatorConfig.shortName}
+            </h2>
+            <p className="text-xs text-slate-400">{section.subtitle ?? section.title}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tancar la documentació"
+            className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-slate-800 hover:text-white"
+          >
+            <X className="w-5 h-5" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="Apartats de documentació"
+          className="flex flex-wrap gap-1 border-b border-slate-800 px-4 py-2"
+        >
+          {tabs.map((tab) => {
+            const selected = tab.id === section.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                id={`docs-tab-${tab.id}`}
+                aria-selected={selected}
+                aria-controls="docs-panel"
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition-all ${
+                  selected
+                    ? 'bg-blue-700 text-white shadow'
+                    : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                }`}
+              >
+                {TAB_ICONS[tab.id] ?? <BookOpen className="w-4 h-4" aria-hidden="true" />}
+                {tab.title}
+              </button>
+            );
+          })}
+        </div>
+
+        <div
+          id="docs-panel"
+          role="tabpanel"
+          aria-labelledby={`docs-tab-${section.id}`}
+          className="flex-1 overflow-y-auto px-5 py-4 text-sm text-slate-300"
+        >
+          {isGlossary ? (
+            <>
+              <div className="mb-4">
+                <label htmlFor="docs-glossary-search" className="sr-only">
+                  Cercar al glossari
+                </label>
+                <div className="relative">
+                  <Search
+                    className="pointer-events-none absolute left-3 top-1/2 w-4 h-4 -translate-y-1/2 text-slate-500"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="docs-glossary-search"
+                    type="search"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="Cerca un terme (p. ex. RGPD, criteri, avaluació)…"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-800 py-2 pl-9 pr-3 text-sm text-slate-200 placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
+                <p className="mt-2 text-xs text-slate-400" aria-live="polite">
+                  {filteredTerms.length} de {glossary.length} termes
+                </p>
+              </div>
+
+              {filteredTerms.length === 0 ? (
+                <p className="p-4 text-sm text-slate-400">
+                  Cap terme coincideix amb «{query}». Prova amb una paraula més curta.
+                </p>
+              ) : (
+                <dl className="space-y-3">
+                  {filteredTerms.map((term) => (
+                    <div
+                      key={term.ca}
+                      className="rounded-lg border border-slate-800 bg-slate-800/40 p-3"
+                    >
+                      <dt className="text-sm font-semibold text-white">{term.ca}</dt>
+                      {(term.es || term.en) && (
+                        <p className="text-[11px] text-slate-400">
+                          {[term.es, term.en].filter(Boolean).join(' · ')}
+                        </p>
+                      )}
+                      <dd className="mt-1 text-xs leading-relaxed text-slate-300">
+                        {term.definition}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </>
+          ) : (
+            (section.blocks ?? []).map((block) => (
+              <section key={block.heading} className="mb-5">
+                <h3 className="mb-2 text-sm font-semibold text-white">{block.heading}</h3>
+                {block.paragraphs?.map((paragraph) => (
+                  <p key={paragraph} className="mb-2 leading-relaxed">
+                    {paragraph}
+                  </p>
+                ))}
+                {block.bullets && (
+                  <ul className="list-disc space-y-1.5 pl-5">
+                    {block.bullets.map((bullet) => (
+                      <li key={bullet} className="leading-relaxed">
+                        {bullet}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default DocumentationModal;

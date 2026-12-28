@@ -1,0 +1,6 @@
+# Fitxers del repo que no s'han de pujar com a assets de Cloudflare
+node_modules
+.git
+.github
+src
+docs

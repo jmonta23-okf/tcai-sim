@@ -1,0 +1,24 @@
+name: "🎓 Millora pedagògica"
+description: Proposta d'activitat, cas, guia docent o instrument d'avaluació
+labels: [pedagogia]
+body:
+  - type: textarea
+    id: proposta
+    attributes:
+      label: Proposta
+      description: Què vols ensenyar i com
+    validations:
+      required: true
+  - type: input
+    id: modul
+    attributes:
+      label: Mòdul o cicle
+      placeholder: "Mòdul · cicle · grup"
+  - type: textarea
+    id: avaluacio
+    attributes:
+      label: Com s'avaluaria (Objectius Terminals, Indicadors d'Assoliment o rúbrica)
+  - type: textarea
+    id: context
+    attributes:
+      label: Context d'aula (curs, grup, hores)

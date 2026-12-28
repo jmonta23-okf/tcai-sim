@@ -1,0 +1,27 @@
+name: "🐞 Error de funcionament"
+description: Alguna cosa de l'aplicació no funciona com hauria
+labels: [bug]
+body:
+  - type: textarea
+    id: que
+    attributes:
+      label: Què passa?
+      description: Descriu el comportament observat
+    validations:
+      required: true
+  - type: textarea
+    id: com
+    attributes:
+      label: Com es reprodueix?
+      placeholder: "1. Ves a… 2. Clica… 3. Passa…"
+    validations:
+      required: true
+  - type: input
+    id: entorn
+    attributes:
+      label: Navegador i dispositiu
+      placeholder: "Chrome 131 · Windows 11 / Safari · iPad"
+  - type: textarea
+    id: captures
+    attributes:
+      label: Captures o informació addicional

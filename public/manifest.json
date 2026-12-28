@@ -1,0 +1,40 @@
+{
+  "lang": "ca",
+  "dir": "ltr",
+  "name": "TCAI-SIM · Hospital Blanxart",
+  "short_name": "TCAI-SIM",
+  "description": "Simulador web local del CFGM de Cures Auxiliars d'Infermeria (TCAI) amb 6 estacions interactives, Línies Vermelles i odontograma FDI. Funciona offline.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f8fafc",
+  "theme_color": "#1d4ed8",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "type": "image/svg+xml",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "/favicon.svg",
+      "type": "image/svg+xml",
+      "sizes": "512x512",
+      "purpose": "any"
+    },
+    {
+      "src": "/favicon.svg",
+      "type": "image/svg+xml",
+      "sizes": "192x192",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/favicon.svg",
+      "type": "image/svg+xml",
+      "sizes": "512x512",
+      "purpose": "maskable"
+    }
+  ]
+}

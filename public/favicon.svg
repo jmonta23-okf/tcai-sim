@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Sanitat-SIM">
+  <rect width="64" height="64" rx="14" fill="#1d4ed8"/>
+  <path d="M27 14h10v10h10v10H37v16H27V34H17V24h10z" fill="#ffffff"/>
+  <path d="M10 46h12l4-8 5 12 4-7h19" fill="none" stroke="#fbbf24" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

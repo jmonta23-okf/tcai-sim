@@ -1,0 +1,41 @@
+name: "🧾 Error normatiu o de codi"
+description: Una cita normativa, un codi o una regla sembla incorrecta
+labels: [normativa]
+body:
+  - type: input
+    id: element
+    attributes:
+      label: Cita, codi o regla
+      placeholder: "Article 32 TRLPI · RD 659/2023 · codi/regla del simulador"
+    validations:
+      required: true
+  - type: textarea
+    id: que
+    attributes:
+      label: Què és incorrecte i què hauria de ser
+    validations:
+      required: true
+  - type: input
+    id: font
+    attributes:
+      label: Font oficial (DOGC, BOE, EUR-Lex, OMS, ERC; any, article o URL)
+      placeholder: "BOE núm. … · EUR-Lex · Diari Oficial de la Generalitat"
+    validations:
+      required: true
+  - type: dropdown
+    id: activitat
+    attributes:
+      label: On apareix
+      options:
+        - Mòdul d'activitat
+        - Glossari
+        - Referències
+        - Panell docent
+        - Documentació
+        - Altres
+  - type: checkboxes
+    id: revisio
+    attributes:
+      label: Comprovació prèvia
+      options:
+        - label: He contrastat la dada amb la font oficial indicada
