@@ -46,8 +46,10 @@ describe('parseCustomCasesJson · casos vàlids', () => {
     const c = res.bundle.trapCases[0];
     expect(c.id).toBe('cas-nou-trap-1');
     expect(c.references.map((r) => r.id)).toEqual(['guies-salut']);
-    expect(c.provenance.verified?.by).toBe(IMPORT_PENDING_BY);
-    expect(trustStatus(c.provenance, TODAY)).toBe('machine-confirmed');
+    expect(c.provenance.verified).toBeUndefined();
+    expect(c.provenance.generated.by).toBe(IMPORT_PENDING_BY);
+    expect(trustStatus(c.provenance, '2026-12-28')).toBe('unverified');
+    expect(trustStatus(c.provenance, TODAY)).toBe('unverified');
     expect(c.provenance.staleAfter).toBe('2027-06-30');
   });
 
@@ -60,7 +62,9 @@ describe('parseCustomCasesJson · casos vàlids', () => {
     expect(c.category).toBe('seguretat');
     expect(c.statements).toHaveLength(4);
     expect(c.statements[1].critical).toBe(true);
-    expect(c.provenance.verified?.by).toBe(IMPORT_PENDING_BY);
+    expect(c.provenance.verified).toBeUndefined();
+    expect(c.provenance.generated.by).toBe(IMPORT_PENDING_BY);
+    expect(trustStatus(c.provenance, '2026-12-28')).toBe('unverified');
     expect(c.references.map((r) => r.id)).toEqual(['guies-salut', 'llei-41-2002']);
   });
 
@@ -148,9 +152,9 @@ describe('parseCustomCasesJson · no es pot falsificar la revisió humana', () =
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     const p = res.bundle.trapCases[0].provenance;
-    expect(p.verified?.by).toBe(IMPORT_PENDING_BY);
-    expect(p.verified?.by.startsWith('human:')).toBe(false);
+    expect(p.verified).toBeUndefined();
+    expect(p.generated.by).toBe(IMPORT_PENDING_BY);
     expect(p.staleAfter).toBe('2027-06-30');
-    expect(trustStatus(p, TODAY)).toBe('machine-confirmed');
+    expect(trustStatus(p, TODAY)).toBe('unverified');
   });
 });

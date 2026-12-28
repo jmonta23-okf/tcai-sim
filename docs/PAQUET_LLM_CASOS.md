@@ -156,12 +156,22 @@ Tema del cas: [escriu aquí el tema que vols treballar].
 
 ---
 
-## 6. Com importar-lo i què passa després
+## 6. Circuit complet en 3 passos (docent → alumne)
 
-1. Copia el JSON al panell docent → **Casos personalitzats** → **Valida i importa** (o puja el
-   `.json`). Si hi ha errors, el simulador indica el camp exacte.
-2. Els casos apareixen a l’estació corresponent amb el distintiu **«Cas personalitzat local»** i el
-   xip **⏳ Pendent revisió**.
-3. **Abans de fer-los servir a examen**, el docent titular ha de revisar el contingut (normativa,
-   terminologia, seguretat). Només aleshores es poden considerar validats.
-4. Per esborrar-los: botó **«Esborra els casos personalitzats»** (només afecta aquest navegador).
+1. **Generar/importar el fitxer de casos.** Copia el JSON al panell docent → **Casos personalitzats**
+   → **Valida i importa** (o puja el `.json`). Si hi ha errors, el simulador indica el camp exacte.
+   Tot cas importat (Trap Case o «Audita la IA») queda **«⏳ Pendent de revisió docent»** (encara que
+   el JSON intenti dir `human:`).
+2. **Revisar.** Al mateix bloc, clica **«He revisat aquest cas»** (pots indicar les teves inicials o
+   el teu identificador; per defecte `docent`). El xip passa a **«✓ Validat docent»**. Si re-importes
+   o edites el cas, torna automàticament a pendent.
+3. **Exportar el paquet d’aula i compartir-lo.** Botó **«Exportar paquet d’aula (.json)»** (tots els
+   casos o només els revisats; si n’hi ha de pendents, t’avisa i al paquet hi consten com a
+   pendents). Comparteix el `.json` amb l’alumnat per **Moodle o Classroom**: a les estacions 6
+   (Trap Cases) i 7 (Audita la IA), l’alumne clica **«Carregar paquet de l’aula (.json)»** (sense PIN
+   docent), el paquet es desa al seu navegador i els casos apareixen amb l’etiqueta del paquet i
+   l’estat **«Validat docent»** o **«Pendent de revisió»**.
+
+> Els casos personalitzats es desen **només al navegador** (localStorage): no surten a cap servidor.
+> Per esborrar-los: botó **«Esborra els casos personalitzats»** (docent) o **«Neteja el paquet
+> carregat»** (alumne).

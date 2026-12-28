@@ -14,17 +14,19 @@ import {
 } from '../../lib/waste';
 
 export default function WasteStation() {
-  const { record, complete, completed } = useStation('residus');
+  const { record, complete, completed, persistedRedLine } = useStation('residus');
   const [assignments, setAssignments] = useState<Record<string, WasteGroup>>({});
   const [feedback, setFeedback] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const blocked = failed || (persistedRedLine && !retrying);
 
   const batch = useMemo(() => evaluateWasteBatch(assignments), [assignments]);
   const pending = WASTE_ITEMS.length - Object.keys(assignments).length;
 
   const assign = async (itemId: string, group: WasteGroup) => {
-    if (failed || completed) return;
+    if (blocked || completed) return;
     const item = WASTE_ITEMS.find((i) => i.id === itemId);
     if (!item) return;
     const res = evaluateWasteAssignment(item, group);
@@ -49,6 +51,7 @@ export default function WasteStation() {
     setFeedback({});
     setMessage(null);
     setFailed(false);
+    setRetrying(true);
     await record('station_retry', { isError: false, details: 'nova temptativa' });
   };
 
@@ -76,7 +79,7 @@ export default function WasteStation() {
         </div>
       </header>
 
-      {failed && (
+      {blocked && (
         <div
           role="alert"
           className="flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 p-4 text-xs text-red-800"
@@ -84,7 +87,10 @@ export default function WasteStation() {
           <ShieldAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
           <div className="space-y-2">
             <p className="font-bold">Estació suspesa per una Línia Vermella</p>
-            <p>{message}</p>
+            <p>
+              {message ??
+                'Tens una Línia Vermella registrada en aquesta estació. Cal resoldre-la amb una nova temptativa.'}
+            </p>
             <button
               type="button"
               onClick={reset}
@@ -127,7 +133,7 @@ export default function WasteStation() {
                         key={g.id}
                         type="button"
                         aria-pressed={active}
-                        disabled={failed || completed}
+                        disabled={blocked || completed}
                         onClick={() => void assign(item.id, g.id)}
                         className={`rounded-md border px-2.5 py-1 text-[11px] font-bold transition-colors disabled:opacity-60 ${
                           active
@@ -161,7 +167,7 @@ export default function WasteStation() {
         })}
       </ol>
 
-      {pending === 0 && !failed && !completed && !batch.passed && (
+      {pending === 0 && !blocked && !completed && !batch.passed && (
         <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
           Has classificat tot el lot, però hi ha {batch.errors.length} error(s): revisa els
           elements marcats en vermell i corregeix-los.

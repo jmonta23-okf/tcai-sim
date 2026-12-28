@@ -157,15 +157,15 @@ describe('7a insígnia: Auditor/a Crític/a (ai-auditor)', () => {
       log({ details: `${c.id}:pass:ok`, timestamp: `2026-12-01T10:0${i}:00.000Z` })
     );
     const ev = computeEvidence(logs, MODULES);
-    expect(evaluateBadges(ev, logs)['ai-auditor']).toBe(true);
-    expect(getBadgeStatuses(ev, logs).find((b) => b.id === 'ai-auditor')?.unlocked).toBe(true);
+    expect(evaluateBadges({ evidence: ev, logs })['ai-auditor']).toBe(true);
+    expect(getBadgeStatuses({ evidence: ev, logs: logs }).find((b) => b.id === 'ai-auditor')?.unlocked).toBe(true);
   });
 
   it('amb 5 casos superats o amb una Línia Vermella no es desbloqueja', () => {
     const five = AI_AUDIT_CASES.slice(0, 5).map((c, i) =>
       log({ details: `${c.id}:pass:ok`, timestamp: `2026-12-01T10:0${i}:00.000Z` })
     );
-    expect(evaluateBadges(computeEvidence(five, MODULES), five)['ai-auditor']).toBe(false);
+    expect(evaluateBadges({ evidence: computeEvidence(five, MODULES), logs: five })['ai-auditor']).toBe(false);
 
     const withLv: ActionLog[] = [
       ...AI_AUDIT_CASES.slice(0, 6).map((c, i) =>
@@ -173,7 +173,7 @@ describe('7a insígnia: Auditor/a Crític/a (ai-auditor)', () => {
       ),
       log({ action: 'red_line', isError: true, details: 'mpoc-o2:error_critic', timestamp: '2026-12-01T10:09:00.000Z' }),
     ];
-    expect(evaluateBadges(computeEvidence(withLv, MODULES), withLv)['ai-auditor']).toBe(false);
+    expect(evaluateBadges({ evidence: computeEvidence(withLv, MODULES), logs: withLv })['ai-auditor']).toBe(false);
   });
 
   it('els casos fallats no compten com a superats', () => {
@@ -184,7 +184,7 @@ describe('7a insígnia: Auditor/a Crític/a (ai-auditor)', () => {
         isError: i >= 6,
       })
     );
-    expect(evaluateBadges(computeEvidence(logs, MODULES), logs)['ai-auditor']).toBe(true);
+    expect(evaluateBadges({ evidence: computeEvidence(logs, MODULES), logs: logs })['ai-auditor']).toBe(true);
 
     const onlyFive: ActionLog[] = AI_AUDIT_CASES.slice(0, 6).map((c, i) =>
       log({
@@ -193,6 +193,6 @@ describe('7a insígnia: Auditor/a Crític/a (ai-auditor)', () => {
         isError: i >= 5,
       })
     );
-    expect(evaluateBadges(computeEvidence(onlyFive, MODULES), onlyFive)['ai-auditor']).toBe(false);
+    expect(evaluateBadges({ evidence: computeEvidence(onlyFive, MODULES), logs: onlyFive })['ai-auditor']).toBe(false);
   });
 });

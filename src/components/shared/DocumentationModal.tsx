@@ -40,7 +40,7 @@ const DEFAULT_DOC_TABS: readonly DocTab[] = [
         heading: 'Què és aquest simulador',
         paragraphs: [
           `${simulatorConfig.name} (${simulatorConfig.okfNodeId}) és un simulador web local per practicar procediments del Cicle Formatiu de Grau Mitjà de Cures Auxiliars d’Infermeria (TCAI) segons el Decret 203/1997. Funciona sense connexió i no envia dades a cap servidor.`,
-          'Té 6 estacions interactives: residus sanitaris, higiene de mans i EPIs, constants vitals i balanç hídric, esterilització i Spaulding, odontograma FDI i Trap Cases amb Línies Vermelles.',
+          'Té 7 estacions interactives: residus sanitaris, higiene de mans i EPIs, constants vitals i balanç hídric, esterilització i Spaulding, odontograma FDI, Trap Cases i «Audita la IA».',
         ],
       },
       {
@@ -81,6 +81,7 @@ const DEFAULT_DOC_TABS: readonly DocTab[] = [
           '4 · Esterilització: Spaulding, cadena i controls físic, químic i biològic.',
           '5 · Odontograma: registre FDI del dictat de l’odontòleg (mai no diagnostiques).',
           '6 · Trap Cases: 12 situacions amb temporitzador i Línies Vermelles.',
+          '7 · Audita la IA: detecta errors en respostes plausibles d’una IA i classifica’ls.',
         ],
       },
       {
@@ -109,9 +110,8 @@ const DEFAULT_DOC_TABS: readonly DocTab[] = [
         heading: 'Avaluació per evidències i LOGSE',
         bullets: [
           'Les evidències surten dels registres reals de l’alumnat (accions, errors, durada) i es relacionen amb els Objectius Terminals (OT).',
-          'Les 6 insígnies són formatives i orientatives: no substitueixen l’avaluació del docent.',
+          'Les 7 insígnies són formatives i orientatives: no substitueixen l’avaluació del docent.',
           'El mapa àlies↔NIA és opcional, local del docent i no s’exporta mai amb els payloads.',
-          'OIA-04: cap inferència emocional. OIA-05: cap qualificació automàtica per IA. OIA-07: declaració visible a NOTICE.md i al peu de pàgina.',
         ],
       },
     ],

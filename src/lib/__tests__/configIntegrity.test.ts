@@ -72,7 +72,7 @@ describe('configIntegrity: simulatorConfig de TCAI-SIM', () => {
   it('identitat bàsica completa', () => {
     expect(simulatorConfig.id).toBe('tcai-sim');
     expect(simulatorConfig.name).toContain('TCAI-SIM');
-    expect(simulatorConfig.version).toBe('1.1.0');
+    expect(simulatorConfig.version).toBe('1.2.0');
     expect(simulatorConfig.cycleCode).toBe('TCAI');
     expect(simulatorConfig.cycle).toContain('Cures Auxiliars d’Infermeria');
     expect(simulatorConfig.okfNodeId).toBe('TCAI-SIM-01');
@@ -143,7 +143,7 @@ describe('configIntegrity: package.json', () => {
 
   it('metadades i llicència GPL-3.0-only', () => {
     expect(pkg.name).toBe('tcai-sim');
-    expect(pkg.version).toBe('1.1.0');
+    expect(pkg.version).toBe('1.2.0');
     expect(pkg.license).toBe('GPL-3.0-only');
   });
 

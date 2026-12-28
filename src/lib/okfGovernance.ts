@@ -1,11 +1,11 @@
 /**
- * okfGovernance.ts — governança OKF v0.3 (trust / freshness) dels casos.
+ * okfGovernance.ts — governança OKF v0.3 (trust / freshness).
  *
- * Cada Trap Case i cada cas d'«Audita la IA» porta una procedència
- * estructurada (`OkfProvenance`). Regla d'honestedat OKF v0.3:
+ * Cada cas o referència d'exemple porta una procedència estructurada
+ * (`OkfProvenance`). Regla d'honestedat OKF v0.3:
  *   · Només `verified.by` amb prefix `human:` compta com a revisió docent.
- *   · Mentre la revisió sigui automàtica, el valor és `process:kai-audit`
- *     (mai no s'etiqueta com a humana).
+ *   · La verificació automàtica es marca amb `process:...`
+ *     (a la plantilla: `process:template-init`).
  *   · `staleAfter` (ISO YYYY-MM-DD) marca la caducitat per curs.
  */
 
@@ -22,13 +22,13 @@ export interface OkfProvenance {
 }
 
 export const OKF_VERSION = '0.3';
-/** Verificació automàtica de la sprint (mai no és revisió docent). */
+/** Verificació automàtica de l'auditoria de continguts (mai no és revisió docent). */
 export const AUDIT_VERIFIED_BY = 'process:kai-audit';
 /** Procedència d'un cas importat pel docent: pendent de revisió humana. */
 export const IMPORT_PENDING_BY = 'process:teacher-import-pending';
-/** Data de caducitat per al curs 2026-2027. */
+/** Data de caducitat per defecte (curs 2026-2027). */
 export const STALE_AFTER_COURSE_2026_27 = '2027-06-30';
-/** Data de generació/auditoria de la sprint 1.1.0. */
+/** Data de generació/auditoria dels continguts. */
 export const AUDIT_DATE = '2026-12-28';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -41,6 +41,13 @@ export function isIsoDate(value: string): boolean {
   return new Date(t).toISOString().slice(0, 10) === value;
 }
 
+/** Cert si el text és una data o un instant ISO vàlid (YYYY-MM-DD o YYYY-MM-DDTHH:MM…). */
+export function isValidIsoTimestamp(value: string): boolean {
+  if (isIsoDate(value)) return true;
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)) return false;
+  return !Number.isNaN(Date.parse(value));
+}
+
 /**
  * Estat de confiança d'una procedència en una data donada.
  *
@@ -49,6 +56,11 @@ export function isIsoDate(value: string): boolean {
  *   2. `todayIso > staleAfter` → 'stale'.
  *   3. `verified.by` amb prefix `human:` → 'human-reviewed'.
  *   4. Qualsevol altre `verified.by` → 'machine-confirmed'.
+ *
+ * `machine-confirmed` NOMÉS s'ha de fer servir quan hi ha hagut una
+ * comprovació determinista real (p. ex. un contrast automàtic verificat).
+ * Si no hi ha hagut cap comprovació, la procedència ha de quedar sense
+ * `verified` i es mostra com a pendent de revisió docent.
  */
 export function trustStatus(provenance: OkfProvenance, todayIso: string): TrustStatus {
   if (!provenance.verified) return 'unverified';
@@ -56,11 +68,25 @@ export function trustStatus(provenance: OkfProvenance, todayIso: string): TrustS
   return provenance.verified.by.startsWith('human:') ? 'human-reviewed' : 'machine-confirmed';
 }
 
+/** Cert si la procedència té una revisió humana vàlida (prefix `human:`). */
+export function isHumanReviewed(provenance: OkfProvenance): boolean {
+  return typeof provenance.verified?.by === 'string' && provenance.verified.by.startsWith('human:');
+}
+
+/** Cert si la procedència té una comprovació automàtica determinista. */
+export function isMachineConfirmed(provenance: OkfProvenance): boolean {
+  return (
+    typeof provenance.verified?.by === 'string' &&
+    provenance.verified.by.startsWith('process:') &&
+    provenance.verified.by !== IMPORT_PENDING_BY
+  );
+}
+
 export const TRUST_LABELS: Record<TrustStatus, string> = {
   'human-reviewed': '✓ Validat docent',
-  'machine-confirmed': '⚙ Revisió automàtica',
-  stale: '⏳ Caducat — cal revisió',
-  unverified: '⏳ Pendent revisió',
+  'machine-confirmed': '⚙ Comprovació automàtica',
+  stale: '⏳ Caducat — cal revisió docent',
+  unverified: '⏳ Pendent de revisió docent',
 };
 
 /** Retorna la llista de camps invàlids d'una procedència (buit = correcta). */
@@ -81,14 +107,20 @@ export function validateProvenance(provenance: OkfProvenance): string[] {
   return errors;
 }
 
-/** Procedència d'un cas auditat automàticament (process:kai-audit). */
-export function auditProvenance(sources: readonly OfficialReference[]): OkfProvenance {
+/**
+ * Procedència automàtica d'un cas o referència auditada.
+ * Per defecte `process:kai-audit`; mai no és una revisió humana.
+ */
+export function auditProvenance(
+  sources: readonly OfficialReference[],
+  verifiedBy: string = AUDIT_VERIFIED_BY
+): OkfProvenance {
   return {
-    generated: { by: 'process:kai-sprint-1.1', at: AUDIT_DATE },
+    generated: { by: AUDIT_VERIFIED_BY, at: AUDIT_DATE },
     verified: {
-      by: AUDIT_VERIFIED_BY,
+      by: verifiedBy,
       at: AUDIT_DATE,
-      scope: 'contrast amb fonts oficials (DOGC, BOE, OMS, ERC, LOPS)',
+      scope: 'contrast amb fonts oficials i revisió automàtica de continguts',
     },
     staleAfter: STALE_AFTER_COURSE_2026_27,
     sources: [...sources],
@@ -96,8 +128,9 @@ export function auditProvenance(sources: readonly OfficialReference[]): OkfProve
 }
 
 /**
- * Procedència forçada per a casos importats pel docent: SEMPRE
- * `process:teacher-import-pending` (encara que el JSON intenti dir `human:`).
+ * Procedència d'un cas importat pel docent: només `generated`, SENSE
+ * `verified` (encara que el JSON intenti dir `human:`). Per tant
+ * `trustStatus()` retorna 'unverified' → «⏳ Pendent de revisió docent».
  */
 export function importPendingProvenance(
   sources: readonly OfficialReference[],
@@ -105,12 +138,23 @@ export function importPendingProvenance(
 ): OkfProvenance {
   const at = isIsoDate(importDate) ? importDate : AUDIT_DATE;
   return {
-    generated: { by: 'process:teacher-import', at },
-    verified: {
-      by: IMPORT_PENDING_BY,
-      at,
-      scope: 'import local del docent: pendent de revisió humana abans d’usar-se a examen',
-    },
+    generated: { by: IMPORT_PENDING_BY, at },
+    staleAfter: STALE_AFTER_COURSE_2026_27,
+    sources: [...sources],
+  };
+}
+
+/**
+ * Procedència sense cap verificació (només `generated`): es mostra com a
+ * 'unverified' fins que una persona la revisi.
+ */
+export function unverifiedProvenance(
+  sources: readonly OfficialReference[],
+  generatedAt: string = AUDIT_DATE
+): OkfProvenance {
+  const at = isIsoDate(generatedAt) ? generatedAt : AUDIT_DATE;
+  return {
+    generated: { by: 'process:content-init', at },
     staleAfter: STALE_AFTER_COURSE_2026_27,
     sources: [...sources],
   };

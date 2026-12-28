@@ -63,7 +63,7 @@ export const simulatorConfig: SimulatorConfig = {
   id: 'tcai-sim',
   name: 'TCAI-SIM · Hospital Blanxart',
   shortName: 'TCAI-SIM',
-  version: '1.1.0',
+  version: '1.2.0',
   cycle: 'CFGM Cures Auxiliars d’Infermeria (TCAI)',
   cycleCode: 'TCAI',
   legalFramework:

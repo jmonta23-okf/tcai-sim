@@ -1,10 +1,12 @@
 /**
  * customCasesStore.ts — emmagatzematge NOMÉS LOCAL dels casos personalitzats
- * importats pel docent (localStorage del navegador, sense cap servidor).
+ * del docent (Trap Cases i «Audita la IA»). La clau inclou `simulatorConfig.id`.
  */
 
+import { simulatorConfig } from '../config/simulatorConfig';
 import type { AiAuditCase } from './aiAuditCases';
-import type { OkfProvenance } from './okfGovernance';
+import { nowMs } from './clock';
+import { IMPORT_PENDING_BY, type OkfProvenance } from './okfGovernance';
 import type { TrapCase } from './trapCases';
 
 export interface StoredCustomCases {
@@ -12,92 +14,184 @@ export interface StoredCustomCases {
   aiAuditCases: AiAuditCase[];
 }
 
-const STORAGE_KEY = 'tcai-sim:custom-cases';
-const CHANGE_EVENT = 'tcai-custom-cases-changed';
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+const STORAGE_KEY = `${simulatorConfig.id}:custom-cases`;
+const CHANGE_EVENT = `${simulatorConfig.id}:custom-cases-changed`;
 
 const EMPTY: StoredCustomCases = { trapCases: [], aiAuditCases: [] };
 
-function storageAvailable(): boolean {
-  try {
-    return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
-  } catch {
-    return false;
-  }
+function memoryStorage(): StorageLike {
+  const map = new Map<string, string>();
+  return {
+    getItem: (key) => map.get(key) ?? null,
+    setItem: (key, value) => {
+      map.set(key, value);
+    },
+    removeItem: (key) => {
+      map.delete(key);
+    },
+  };
 }
 
-/** Llegeix el paquet local de casos personalitzats (mai llança). */
-export function readCustomCases(): StoredCustomCases {
-  if (!storageAvailable()) return { ...EMPTY };
+function defaultStorage(): StorageLike {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...EMPTY };
-    const parsed: unknown = JSON.parse(raw);
-    if (parsed === null || typeof parsed !== 'object') return { ...EMPTY };
-    const obj = parsed as Partial<StoredCustomCases>;
-    return {
-      trapCases: Array.isArray(obj.trapCases) ? obj.trapCases : [],
-      aiAuditCases: Array.isArray(obj.aiAuditCases) ? obj.aiAuditCases : [],
-    };
+    if (typeof window !== 'undefined' && window.localStorage) return window.localStorage;
   } catch {
-    return { ...EMPTY };
+    /* mode privat o sense accés: es fa servir memòria */
   }
+  return memoryStorage();
 }
 
-function notify(): void {
+/** Normalitza l'identificador del revisor (per defecte `docent`). */
+export function sanitizeReviewerId(reviewerId: string): string {
+  const clean = reviewerId
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  return clean.length > 0 ? clean : 'docent';
+}
+
+/** Cert si una procedència correspon a un cas personalitzat local (importat o revisat). */
+export function isCustomProvenance(provenance: OkfProvenance): boolean {
+  return (
+    provenance.generated.by === IMPORT_PENDING_BY ||
+    provenance.verified?.by === IMPORT_PENDING_BY
+  );
+}
+
+export interface CustomCasesStore {
+  read(): StoredCustomCases;
+  write(bundle: StoredCustomCases): void;
+  add(added: StoredCustomCases): StoredCustomCases;
+  review(caseId: string, reviewerId?: string): StoredCustomCases;
+  clear(): void;
+  subscribe(listener: () => void): () => void;
+}
+
+/** Crea un magatzem de casos personalitzats sobre un StorageLike. */
+export function createCustomCasesStore(
+  storage: StorageLike,
+  nowIso: () => string = () => new Date(nowMs()).toISOString(),
+  notify: () => void = () => undefined
+): CustomCasesStore {
+  const read = (): StoredCustomCases => {
+    try {
+      const raw = storage.getItem(STORAGE_KEY);
+      if (!raw) return { ...EMPTY };
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed === null || typeof parsed !== 'object') return { ...EMPTY };
+      const obj = parsed as Partial<StoredCustomCases>;
+      return {
+        trapCases: Array.isArray(obj.trapCases) ? obj.trapCases : [],
+        aiAuditCases: Array.isArray(obj.aiAuditCases) ? obj.aiAuditCases : [],
+      };
+    } catch {
+      return { ...EMPTY };
+    }
+  };
+
+  const write = (bundle: StoredCustomCases): void => {
+    try {
+      storage.setItem(STORAGE_KEY, JSON.stringify(bundle));
+    } catch {
+      /* quota exhaurida o mode privat: no trenquem l'activitat */
+    }
+    notify();
+  };
+
+  return {
+    read,
+    write,
+    add: (added) => {
+      const current = read();
+      const traps = new Map(current.trapCases.map((c) => [c.id, c]));
+      for (const c of added.trapCases) traps.set(c.id, c);
+      const audits = new Map(current.aiAuditCases.map((c) => [c.id, c]));
+      for (const c of added.aiAuditCases) audits.set(c.id, c);
+      const next: StoredCustomCases = {
+        trapCases: [...traps.values()],
+        aiAuditCases: [...audits.values()],
+      };
+      write(next);
+      return next;
+    },
+    review: (caseId, reviewerId = 'docent') => {
+      const by = `human:${sanitizeReviewerId(reviewerId)}`;
+      const at = nowIso();
+      const current = read();
+      const mark = <T extends { id: string; provenance: OkfProvenance }>(c: T): T =>
+        c.id === caseId
+          ? {
+              ...c,
+              provenance: {
+                ...c.provenance,
+                verified: { by, at, scope: 'revisió docent (panell docent)' },
+              },
+            }
+          : c;
+      const next: StoredCustomCases = {
+        trapCases: current.trapCases.map(mark),
+        aiAuditCases: current.aiAuditCases.map(mark),
+      };
+      write(next);
+      return next;
+    },
+    clear: () => {
+      try {
+        storage.removeItem(STORAGE_KEY);
+      } catch {
+        /* res a fer */
+      }
+      notify();
+    },
+    subscribe: (listener) => {
+      if (typeof window === 'undefined') return () => undefined;
+      const handler = () => listener();
+      window.addEventListener(CHANGE_EVENT, handler);
+      window.addEventListener('storage', handler);
+      return () => {
+        window.removeEventListener(CHANGE_EVENT, handler);
+        window.removeEventListener('storage', handler);
+      };
+    },
+  };
+}
+
+function dispatchChange(): void {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new Event(CHANGE_EVENT));
 }
 
-/** Desa el paquet sencer i avisa les estacions obertes. */
+const defaultStore = createCustomCasesStore(defaultStorage(), undefined, dispatchChange);
+
+export function readCustomCases(): StoredCustomCases {
+  return defaultStore.read();
+}
+
 export function writeCustomCases(bundle: StoredCustomCases): void {
-  if (!storageAvailable()) return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(bundle));
-  } catch {
-    /* quota exhaurida o mode privat: no trenquem l'activitat */
-  }
-  notify();
+  defaultStore.write(bundle);
 }
 
-/** Afegeix casos (substitueix els que tinguin el mateix id). */
 export function addCustomCases(added: StoredCustomCases): StoredCustomCases {
-  const current = readCustomCases();
-  const mergeTrap = new Map(current.trapCases.map((c) => [c.id, c]));
-  for (const c of added.trapCases) mergeTrap.set(c.id, c);
-  const mergeAi = new Map(current.aiAuditCases.map((c) => [c.id, c]));
-  for (const c of added.aiAuditCases) mergeAi.set(c.id, c);
-  const next: StoredCustomCases = {
-    trapCases: [...mergeTrap.values()],
-    aiAuditCases: [...mergeAi.values()],
-  };
-  writeCustomCases(next);
-  return next;
+  return defaultStore.add(added);
 }
 
-/** Esborra tots els casos personalitzats locals. */
+/** Marca un cas com a validat docent → TrustBadge «✓ Validat docent». */
+export function reviewCustomCase(caseId: string, reviewerId = 'docent'): StoredCustomCases {
+  return defaultStore.review(caseId, reviewerId);
+}
+
 export function clearCustomCases(): void {
-  if (!storageAvailable()) return;
-  try {
-    window.localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    /* res a fer */
-  }
-  notify();
+  defaultStore.clear();
 }
 
-/** Subscripció als canvis (perquè les estacions es refresquin en directe). */
 export function subscribeCustomCases(listener: () => void): () => void {
-  if (typeof window === 'undefined') return () => undefined;
-  const handler = () => listener();
-  window.addEventListener(CHANGE_EVENT, handler);
-  window.addEventListener('storage', handler);
-  return () => {
-    window.removeEventListener(CHANGE_EVENT, handler);
-    window.removeEventListener('storage', handler);
-  };
-}
-
-/** Cert si una procedència correspon a un cas personalitzat local. */
-export function isCustomProvenance(provenance: OkfProvenance): boolean {
-  return provenance.verified?.by === 'process:teacher-import-pending';
+  return defaultStore.subscribe(listener);
 }

@@ -302,6 +302,17 @@ export function evaluateTrapSession(
 }
 
 /** Llista de casos de Línia Vermella (per a la interfície i els tests). */
+/**
+ * Combina llistes de Trap Cases per id (les últimes sobreescriuen les anteriors).
+ */
+export function mergeTrapCases(...lists: readonly (readonly TrapCase[])[]): TrapCase[] {
+  const byId = new Map<string, TrapCase>();
+  for (const list of lists) {
+    for (const c of list) byId.set(c.id, c);
+  }
+  return [...byId.values()];
+}
+
 export function redLineCases(): TrapCase[] {
   return TRAP_CASES.filter((c) => c.isRedLine);
 }

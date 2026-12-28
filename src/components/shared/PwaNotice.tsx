@@ -1,6 +1,6 @@
 // ═══ PWA NOTICE — avís discret de nova versió / mode sense connexió ═══
 
-import { useEffect, useState, type FC } from 'react';
+import { useEffect, useRef, useState, type FC } from 'react';
 import { RefreshCw, WifiOff } from 'lucide-react';
 
 export const PwaNotice: FC = () => {
@@ -8,6 +8,8 @@ export const PwaNotice: FC = () => {
     () => typeof navigator !== 'undefined' && navigator.onLine === false
   );
   const [waiting, setWaiting] = useState<ServiceWorker | null>(null);
+  /** Cert només si l'usuari ha demanat explícitament actualitzar. */
+  const reloadRequested = useRef(false);
 
   useEffect(() => {
     const onOnline = () => setOffline(false);
@@ -24,6 +26,9 @@ export const PwaNotice: FC = () => {
     if (!('serviceWorker' in navigator)) return;
     const sw = navigator.serviceWorker;
     let cancelled = false;
+    // Primera visita: encara no hi havia cap controlador. En aquest cas NO
+    // s'ha de recarregar la pàgina quan el Service Worker acabi d'activar-se.
+    const hadController = Boolean(sw.controller);
 
     const markWaiting = (worker: ServiceWorker | null) => {
       if (worker) setWaiting(worker);
@@ -45,7 +50,12 @@ export const PwaNotice: FC = () => {
         /* sense Service Worker (dev o navegador antic) */
       });
 
-    const onControllerChange = () => window.location.reload();
+    const onControllerChange = () => {
+      // Només recarrega si ja hi havia un controlador previ substituït o si
+      // l'usuari ha clicat «Actualitza».
+      if (!hadController && !reloadRequested.current) return;
+      window.location.reload();
+    };
     sw.addEventListener('controllerchange', onControllerChange);
 
     return () => {
@@ -55,6 +65,7 @@ export const PwaNotice: FC = () => {
   }, []);
 
   const update = () => {
+    reloadRequested.current = true;
     if (waiting) waiting.postMessage({ type: 'SKIP_WAITING' });
     else window.location.reload();
   };

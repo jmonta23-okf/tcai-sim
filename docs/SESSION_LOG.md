@@ -91,3 +91,46 @@ terminologia LOGSE pura.
 - Revisió docent titular dels 20 casos (12 + 8) per passar de `machine-confirmed` a
   `human-reviewed` (canviar `verified.by` a `human:<docent>`).
 - Publicar la demo a Cloudflare Workers (`wrangler.jsonc` ja té `name: tcai-sim`).
+
+
+---
+
+## Sessió 4 · 2026-12-28 · Sprint v1.2.0 — propagació de la plantilla v1.2.0
+
+**Objectiu:** portar a TCAI-SIM les millores de `sanitat-sim-template` v1.2.0 (commit `69f62fc`) sense
+perdre la identitat pròpia (LOGSE, 7 estacions, 12 + 8 casos) ni tocar els casos restringits.
+
+### Què s’ha fet
+
+- **Offline intacte**: `panicRgpd.ts` esborra IndexedDB, `localStorage`, `sessionStorage` i les
+  cachés `<prefix>-user-data*`, però **preserva la caché app-shell** del Service Worker; `PwaNotice`
+  no recarrega a la primera visita (només amb controlador previ o clic «Actualitza»).
+- **CSV segur i NIA**: `csvCell` neutralitza `=`, `+`, `-`, `@`, `\t`, `\r`; `buildAggregatedCsv`
+  inclou **NIA** (resolta des d’`aliasToNiaMap` o `—`) i **Reintents**, i compta només intents
+  avaluables.
+- **Governança honesta**: `importPendingProvenance()` deixa `verified: undefined` → «⏳ Pendent de
+  revisió docent»; `human-reviewed` només amb `human:<id>`; `machine-confirmed` per a comprovacions
+  deterministes reals (`process:kai-audit`).
+- **Circuit docent complet**: botó «He revisat aquest cas» (`reviewCustomCase`), `ClassroomPackV1`
+  (Trap Cases + «Audita la IA»), botó docent «Exportar paquet d’aula (.json)» (tots o només
+  revisats), càrrega i neteja del paquet per l’alumnat a les estacions 6 i 7
+  (`ClassroomPackLoader`, `classroomPackStore`), amb etiqueta del paquet i `TrustBadge`.
+- **Avaluació fiable**: `eventType` (`graded_attempt` / `system_event`) amb fallback per a JSON
+  antics; durada mínima 1 ms (`elapsedMs`); `attemptStore` persisteix intents i Línies Vermelles per
+  alumne + cas (estacions 1, 2, 3, 6 i 7): canviar de pestanya o recarregar no esborra res; reintents
+  marcats `isRetry: true`; insígnies exigeixen ítems diferents i es bloquegen amb LVs sense resoldre.
+- **UI neta**: zero sigles internes a les pantalles de l’alumnat (tret de `LicenseFooter`, `NOTICE.md`
+  i `docs/`); nota d’«Audita la IA» en llenguatge natural.
+- **Documentació**: `NOTICE.md` amb el Reglament (UE) **2026/1744** (Annex III educació ajornat al
+  2/12/2027; art. 4, 5 i 50 vigents), `AGENTS.md` amb rutes privades només en un peu opcional,
+  `README.md` i `docs/PAQUET_LLM_CASOS.md` amb el circuit de 3 passos.
+- **Tests**: nou `classroomWorkflow.test.ts` (import → revisió → paquet → LV persistent → reintent
+  50 % → insígnies per varietat → Pànic RGPD → CSV amb NIA i `=CMD`); total **17 fitxers / 187 tests**.
+
+### Verificacions
+
+- `npx tsc -b` → 0 errors.
+- `npm run lint` → 0 errors i 0 warnings.
+- `npm test` → 17 fitxers / 187 tests en verd.
+- `npm run build` → OK (`dist/` < 2 MB, `dist/sw.js` regenerat).
+- Versió **1.2.0** a `package.json`, `package-lock.json`, `simulatorConfig.ts` i aquest registre.

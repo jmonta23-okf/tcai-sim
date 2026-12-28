@@ -448,6 +448,17 @@ export function evaluateAiAuditSession(
 }
 
 /** Etiqueta llegible d'una categoria d'error. */
+/**
+ * Combina llistes de casos «Audita la IA» per id (les últimes sobreescriuen).
+ */
+export function mergeAiAuditCases(...lists: readonly (readonly AiAuditCase[])[]): AiAuditCase[] {
+  const byId = new Map<string, AiAuditCase>();
+  for (const list of lists) {
+    for (const c of list) byId.set(c.id, c);
+  }
+  return [...byId.values()];
+}
+
 export function categoryLabel(category: AiErrorCategory): string {
   return CATEGORY_LABEL[category];
 }

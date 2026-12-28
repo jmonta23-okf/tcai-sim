@@ -10,6 +10,7 @@
 
 import { z } from 'zod';
 import { simulatorConfig } from '../config/simulatorConfig';
+import { gradableLogs, summarizeAttempts } from './analytics';
 
 export const SCHEMA_VERSION = 1;
 export const REFLECTION_MAX = 1000;
@@ -26,6 +27,12 @@ export const ActionLogSchema = z.object({
   isError: z.boolean().optional(),
   durationMs: z.number().nonnegative().optional(),
   details: z.string().max(600).optional(),
+  /** 'graded_attempt' (compta per a la precisió) o 'system_event' (no compta). */
+  eventType: z.enum(['graded_attempt', 'system_event']).optional(),
+  /** Cert si l'intent és un reintent d'un cas ja intentat. */
+  isRetry: z.boolean().optional(),
+  /** Identificador del cas/intent avaluable (per exigir varietat d'insígnies). */
+  caseId: z.string().min(1).max(80).optional(),
 });
 
 export type ActionLog = z.infer<typeof ActionLogSchema>;
@@ -74,6 +81,8 @@ export interface CreateExportParams {
   /** Per defecte true: s'omet `studentAlias`. */
   anonymized?: boolean;
   exportedAt?: string;
+  /** Permet simular una altra configuració (tests de plantilla derivada). */
+  simulator?: { id: string; version: string };
 }
 
 /** Construeix i valida un ExportPayloadV1 (anonimització per defecte). */
@@ -88,7 +97,7 @@ export function createExportPayload(params: CreateExportParams): ExportPayloadV1
     studentId,
     anonymized,
     logs: dedupeLogs(params.logs),
-    simulator: { id: simulatorConfig.id, version: simulatorConfig.version },
+    simulator: params.simulator ?? { id: simulatorConfig.id, version: simulatorConfig.version },
   };
 
   const payload = {
@@ -190,56 +199,76 @@ export function formatDecimal(value: number, decimals = 1): string {
   return value.toFixed(decimals).replace('.', ',');
 }
 
-function csvCell(value: string): string {
-  const v = String(value ?? '');
+/**
+ * Cel·la CSV segura: neutralitza la injecció de fórmules (si comença per
+ * `=`, `+`, `-`, `@`, tabulador o retorn de carro, s'hi afegeix un `'` davant)
+ * i després l'embolica amb cometes si conté separador, cometes o salts.
+ */
+export function csvCell(value: string): string {
+  let v = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(v)) v = `'${v}`;
   return /[;"\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+}
+
+export interface AggregatedCsvOptions {
+  /** Mapa local docent àlies (majúscules) → NIA (columna NIA del CSV). */
+  niaByAlias?: Readonly<Record<string, string>>;
 }
 
 /**
  * Resum agregat de classe en CSV: BOM UTF-8, separador `;` i coma decimal.
- * Inclou una fila per alumne, una taula per mòdul i el temps mitjà real
- * (només amb logs que tinguin `durationMs`; si no, cel·la buida).
+ * · La precisió i els errors només compten els intents avaluables
+ *   (`graded_attempt`); els esdeveniments de sistema no alteren el percentatge.
+ * · Inclou la columna `NIA` resolta amb el mapa local àlies↔NIA del docent
+ *   (si no hi ha correspondència, `—`).
+ * · Totes les cel·les passen per `csvCell` (neutralitza fórmules CSV).
  */
 export function buildAggregatedCsv(
   payloads: readonly ExportPayloadV1[],
-  exportedAt: Date = new Date()
+  exportedAt: Date = new Date(),
+  options: AggregatedCsvOptions = {}
 ): string {
   const lines: string[] = [];
   const moduleIds = [...new Set(payloads.flatMap((p) => p.logs.map((l) => l.moduleId)))].sort();
+  const niaByAlias = options.niaByAlias ?? {};
 
   lines.push(`${simulatorConfig.name} · Resum agregat de classe`);
   lines.push(['Exportat', exportedAt.toISOString()].join(';'));
   lines.push(['Alumnes', String(payloads.length)].join(';'));
 
   lines.push('');
-  lines.push(['Modul', 'Accions', 'Errors', 'Precisio_%', 'Temps_mitja_s'].join(';'));
+  lines.push(['Modul', 'Intents', 'Errors', 'Precisio_%', 'Temps_mitja_s'].join(';'));
   for (const moduleId of moduleIds) {
     const logs = payloads.flatMap((p) => p.logs.filter((l) => l.moduleId === moduleId));
-    const errors = logs.filter((l) => l.isError).length;
-    const accuracy = logs.length > 0 ? ((logs.length - errors) / logs.length) * 100 : 0;
-    const mean = meanDurationMs(logs);
+    const stats = summarizeAttempts(logs);
+    const mean = meanDurationMs(gradableLogs(logs));
     lines.push(
       [
         csvCell(moduleId),
-        String(logs.length),
-        String(errors),
-        formatDecimal(accuracy, 1),
+        String(stats.gradedAttempts),
+        String(stats.gradedErrors),
+        formatDecimal(stats.accuracyPct ?? 0, 1),
         mean === null ? '' : formatDecimal(mean / 1000, 1),
       ].join(';')
     );
   }
 
   lines.push('');
-  lines.push(['Codi', 'Curs', 'Accions', 'Errors', 'Reflexio', 'Temps_mitja_s'].join(';'));
+  lines.push(
+    ['Codi', 'NIA', 'Curs', 'Intents', 'Errors', 'Reintents', 'Reflexio', 'Temps_mitja_s'].join(';')
+  );
   for (const p of payloads) {
-    const errors = p.logs.filter((l) => l.isError).length;
-    const mean = meanDurationMs(p.logs);
+    const stats = summarizeAttempts(p.logs);
+    const mean = meanDurationMs(gradableLogs(p.logs));
+    const nia = niaByAlias[p.studentId.trim().toUpperCase()] ?? '—';
     lines.push(
       [
         csvCell(p.studentId),
+        csvCell(nia),
         csvCell(p.course ?? ''),
-        String(p.logs.length),
-        String(errors),
+        String(stats.gradedAttempts),
+        String(stats.gradedErrors),
+        String(stats.retries),
         csvCell((p.reflection ?? '').replace(/\s+/g, ' ')),
         mean === null ? '' : formatDecimal(mean / 1000, 1),
       ].join(';')
@@ -275,6 +304,9 @@ export function parseCsvLogs(text: string): CsvParseResult {
     durationMs: header.indexOf('durationms'),
     isError: header.indexOf('iserror'),
     details: header.indexOf('details'),
+    eventType: header.indexOf('eventtype'),
+    isRetry: header.indexOf('isretry'),
+    caseId: header.indexOf('caseid'),
   };
   if (idx.studentId < 0 || idx.moduleId < 0 || idx.action < 0 || idx.timestamp < 0) {
     return {
@@ -307,6 +339,18 @@ export function parseCsvLogs(text: string): CsvParseResult {
     }
     const details = pick(idx.details);
     if (details !== '') raw.details = details;
+    const eventType = pick(idx.eventType).toLowerCase();
+    if (eventType === 'graded_attempt' || eventType === 'system_event') {
+      raw.eventType = eventType;
+    }
+    const isRetry = pick(idx.isRetry).toLowerCase();
+    if (isRetry === 'true' || isRetry === '1' || isRetry === 'si' || isRetry === 'sí') {
+      raw.isRetry = true;
+    } else if (isRetry === 'false' || isRetry === '0' || isRetry === 'no') {
+      raw.isRetry = false;
+    }
+    const caseId = pick(idx.caseId);
+    if (caseId !== '') raw.caseId = caseId;
 
     const parsed = ActionLogSchema.safeParse(raw);
     if (!parsed.success) {

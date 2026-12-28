@@ -8,14 +8,20 @@
  */
 
 import { z } from 'zod';
-import { getReferences, type OfficialReference } from '../config/simulatorConfig';
+import { getReferences, simulatorConfig, type OfficialReference } from '../config/simulatorConfig';
 import {
   AI_AUDIT_CASES,
   AI_ERROR_CATEGORIES,
   type AiAuditCase,
   type AiErrorCategory,
 } from './aiAuditCases';
-import { importPendingProvenance, type OkfProvenance } from './okfGovernance';
+import {
+  IMPORT_PENDING_BY,
+  STALE_AFTER_COURSE_2026_27,
+  importPendingProvenance,
+  isValidIsoTimestamp,
+  type OkfProvenance,
+} from './okfGovernance';
 import { TRAP_CASES, type TrapCase } from './trapCases';
 
 const CATEGORY_IDS = AI_ERROR_CATEGORIES.map((c) => c.id) as [AiErrorCategory, ...AiErrorCategory[]];
@@ -100,10 +106,44 @@ function buildProvenance(references: readonly OfficialReference[], todayIso: str
   return importPendingProvenance(references, todayIso);
 }
 
+export interface HumanReview {
+  by: string;
+  at: string;
+}
+
+const HUMAN_BY_PATTERN = /^human:[A-Za-z0-9._-]{1,40}$/;
+
+/** Cert si una revisió té format vàlid: `human:<id>` i data/instant ISO real. */
+export function isValidHumanReview(review: unknown): review is HumanReview {
+  if (review === null || typeof review !== 'object') return false;
+  const by = (review as Record<string, unknown>).by;
+  const at = (review as Record<string, unknown>).at;
+  return (
+    typeof by === 'string' &&
+    HUMAN_BY_PATTERN.test(by) &&
+    typeof at === 'string' &&
+    isValidIsoTimestamp(at)
+  );
+}
+
+function reviewedProvenance(
+  references: readonly OfficialReference[],
+  review: HumanReview
+): OkfProvenance {
+  const at = review.at.slice(0, 10);
+  return {
+    generated: { by: IMPORT_PENDING_BY, at },
+    verified: { by: review.by, at, scope: 'revisió docent (paquet d’aula)' },
+    staleAfter: STALE_AFTER_COURSE_2026_27,
+    sources: [...references],
+  };
+}
+
 function buildTrapCase(
   input: z.infer<typeof CustomTrapCaseInputSchema>,
   references: readonly OfficialReference[],
-  todayIso: string
+  todayIso: string,
+  review: HumanReview | null = null
 ): TrapCase {
   return {
     id: input.id,
@@ -116,14 +156,17 @@ function buildTrapCase(
     correctIndex: input.correctIndex,
     explanation: input.explanation,
     references: [...references],
-    provenance: buildProvenance(references, todayIso),
+    provenance: review
+      ? reviewedProvenance(references, review)
+      : buildProvenance(references, todayIso),
   };
 }
 
 function buildAiAuditCase(
   input: z.infer<typeof CustomAiAuditInputSchema>,
   references: readonly OfficialReference[],
-  todayIso: string
+  todayIso: string,
+  review: HumanReview | null = null
 ): AiAuditCase {
   return {
     id: input.id,
@@ -140,7 +183,9 @@ function buildAiAuditCase(
     })),
     explanation: input.explanation,
     references: [...references],
-    provenance: buildProvenance(references, todayIso),
+    provenance: review
+      ? reviewedProvenance(references, review)
+      : buildProvenance(references, todayIso),
   };
 }
 
@@ -232,4 +277,271 @@ export function parseCustomCasesJson(
 
   if (errors.length > 0) return { ok: false, errors };
   return { ok: true, bundle: { trapCases, aiAuditCases } };
+}
+
+
+// ─── Paquet d'aula (ClassroomPack v1) ─────────────────────────────────────────
+
+export const ClassroomPackV1Schema = z.object({
+  schemaVersion: z.literal(1),
+  packId: z.string().min(3).max(80).regex(/^[a-z0-9-]+$/),
+  title: z.string().min(3).max(140),
+  createdAt: z.string().min(1).max(40),
+  cycleLabel: z.string().min(2).max(120),
+  cases: z.array(z.unknown()).min(1).max(100),
+});
+
+export interface ClassroomPackCase {
+  kind: 'trap-case' | 'ai-audit';
+  [key: string]: unknown;
+  id: string;
+  review?: HumanReview;
+}
+
+export interface ClassroomPackV1 {
+  schemaVersion: 1;
+  packId: string;
+  title: string;
+  createdAt: string;
+  cycleLabel: string;
+  cases: ClassroomPackCase[];
+}
+
+export interface BuildClassroomPackOptions {
+  title: string;
+  cycleLabel?: string;
+  packId?: string;
+  createdAt?: string;
+}
+
+function slugify(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+}
+
+/** Converteix un cas (trap o ai) a la forma serialitzada del paquet. */
+function toPackCase(c: TrapCase | AiAuditCase & { kind?: string }): ClassroomPackCase {
+  const review =
+    c.provenance.verified?.by.startsWith('human:') === true
+      ? { by: c.provenance.verified.by, at: c.provenance.verified.at }
+      : undefined;
+  const referenceIds = c.references.map((r) => r.id);
+
+  if ('options' in c) {
+    const trap = c as TrapCase;
+    return {
+      kind: 'trap-case',
+      id: trap.id,
+      title: trap.title,
+      credit: trap.credit,
+      ...(trap.isRedLine ? { isRedLine: true } : {}),
+      ...(trap.lvTag ? { lvTag: trap.lvTag } : {}),
+      scenario: trap.scenario,
+      options: trap.options,
+      correctIndex: trap.correctIndex,
+      explanation: trap.explanation,
+      referenceIds,
+      ...(review ? { review } : {}),
+    };
+  }
+
+  const ai = c as AiAuditCase;
+  return {
+    kind: 'ai-audit',
+    id: ai.id,
+    title: ai.title,
+    credit: ai.credit,
+    scenario: ai.scenario,
+    category: ai.category,
+    statements: ai.statements.map((st) => ({
+      text: st.text,
+      isFalse: st.isFalse,
+      ...(st.critical ? { critical: true } : {}),
+      explanation: st.explanation,
+    })),
+    explanation: ai.explanation,
+    referenceIds,
+    ...(review ? { review } : {}),
+  };
+}
+
+/**
+ * Construeix un paquet d'aula a partir dels casos del docent (Trap Cases i
+ * «Audita la IA»). Només els casos amb revisió humana viatgen amb `review`.
+ */
+export function buildClassroomPack(
+  bundle: CustomCasesBundle,
+  options: BuildClassroomPackOptions
+): ClassroomPackV1 {
+  const createdAt = options.createdAt ?? new Date().toISOString();
+  const packId =
+    options.packId ??
+    `pack-${slugify(options.title) || 'aula'}-${createdAt.slice(0, 10).replace(/[^0-9-]/g, '') || 'avui'}`;
+  const cases: ClassroomPackCase[] = [
+    ...bundle.trapCases.map((c) => toPackCase(c)),
+    ...bundle.aiAuditCases.map((c) => toPackCase(c)),
+  ];
+  return {
+    schemaVersion: 1,
+    packId,
+    title: options.title,
+    createdAt,
+    cycleLabel: options.cycleLabel ?? simulatorConfig.cycle,
+    cases,
+  };
+}
+
+export interface ParsedClassroomPack {
+  packId: string;
+  title: string;
+  cycleLabel: string;
+  createdAt: string;
+  trapCases: TrapCase[];
+  aiAuditCases: AiAuditCase[];
+  reviewedCount: number;
+  pendingCount: number;
+  warnings: string[];
+}
+
+export type ClassroomPackParseResult =
+  | { ok: true; pack: ParsedClassroomPack }
+  | { ok: false; errors: string[] };
+
+type ReviewReading = { kind: 'none' } | { kind: 'valid'; review: HumanReview } | { kind: 'invalid' };
+
+function readReview(raw: Record<string, unknown>): ReviewReading {
+  const candidates: unknown[] = [];
+  if (raw.review !== undefined) candidates.push(raw.review);
+  const prov = raw.provenance;
+  if (prov !== null && typeof prov === 'object') {
+    const verified = (prov as Record<string, unknown>).verified;
+    if (verified !== undefined) candidates.push(verified);
+  }
+  let invalid = false;
+  for (const candidate of candidates) {
+    if (candidate === null || typeof candidate !== 'object') {
+      invalid = true;
+      continue;
+    }
+    const by = (candidate as Record<string, unknown>).by;
+    if (typeof by === 'string' && by.startsWith('human:')) {
+      if (isValidHumanReview(candidate)) return { kind: 'valid', review: candidate };
+      invalid = true;
+    }
+  }
+  return invalid ? { kind: 'invalid' } : { kind: 'none' };
+}
+
+/**
+ * Valida un paquet d'aula (JSON) amb zod. Preserva les revisions `human:<id>`
+ * vàlides i degrada a pendent qualsevol signatura amb format invàlid, amb avís.
+ */
+export function parseClassroomPackJson(
+  text: string,
+  todayIso: string
+): ClassroomPackParseResult {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return { ok: false, errors: ['El text no és un JSON vàlid.'] };
+  }
+
+  const schemaRes = ClassroomPackV1Schema.safeParse(data);
+  if (!schemaRes.success) {
+    return { ok: false, errors: schemaRes.error.issues.map(issueToText) };
+  }
+  const header = schemaRes.data;
+
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const trapCases: TrapCase[] = [];
+  const aiAuditCases: AiAuditCase[] = [];
+  const seen = new Set<string>();
+  let reviewedCount = 0;
+  let pendingCount = 0;
+
+  header.cases.forEach((raw, index) => {
+    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+      errors.push(`Cas ${index + 1}: no és un objecte vàlid.`);
+      return;
+    }
+    const record = raw as Record<string, unknown>;
+    const kind = record.kind;
+    const schema =
+      kind === 'trap-case'
+        ? CustomTrapCaseInputSchema
+        : kind === 'ai-audit'
+          ? CustomAiAuditInputSchema
+          : null;
+    if (!schema) {
+      errors.push(`Cas ${index + 1}: el camp "kind" ha de ser "trap-case" o "ai-audit".`);
+      return;
+    }
+    const validation = schema.safeParse(raw);
+    if (!validation.success) {
+      for (const issue of validation.error.issues) {
+        errors.push(`Cas ${index + 1}: ${issueToText(issue)}`);
+      }
+      return;
+    }
+    const item = validation.data;
+    if (BUILTIN_IDS.has(item.id)) {
+      errors.push(`id «${item.id}»: ja existeix un cas del simulador amb aquest identificador.`);
+      return;
+    }
+    if (seen.has(item.id)) {
+      errors.push(`id «${item.id}»: repetit dins el mateix paquet.`);
+      return;
+    }
+    seen.add(item.id);
+
+    const { references, missing } = resolveReferences(item.referenceIds);
+    if (missing.length > 0) {
+      errors.push(`id «${item.id}»: referència desconeguda (${missing.join(', ')}).`);
+      return;
+    }
+
+    const reviewReading = readReview(record);
+    if (reviewReading.kind === 'invalid') {
+      warnings.push(
+        `Cas «${item.id}»: la signatura de revisió no és vàlida; queda pendent de revisió docent.`
+      );
+    }
+    const review = reviewReading.kind === 'valid' ? reviewReading.review : null;
+    if (review) reviewedCount += 1;
+    else pendingCount += 1;
+
+    if (item.kind === 'trap-case') {
+      trapCases.push(buildTrapCase(item, references, todayIso, review));
+    } else {
+      aiAuditCases.push(buildAiAuditCase(item, references, todayIso, review));
+    }
+  });
+
+  if (errors.length > 0) return { ok: false, errors };
+  if (pendingCount > 0) {
+    warnings.push(
+      `El paquet inclou ${pendingCount} cas(es) pendent(s) de revisió docent: es mostraran com a pendents fins que el docent els validi.`
+    );
+  }
+  return {
+    ok: true,
+    pack: {
+      packId: header.packId,
+      title: header.title,
+      cycleLabel: header.cycleLabel,
+      createdAt: header.createdAt,
+      trapCases,
+      aiAuditCases,
+      reviewedCount,
+      pendingCount,
+      warnings,
+    },
+  };
 }

@@ -3,13 +3,13 @@
  *
  * Format: UTF-8 amb BOM, una targeta per línia, dues columnes separades per
  * tabulador (front → back). Sense salts de línia ni tabuladors dins de les
- * cel·les (es col·lapsen a un espai) perquè Anki importi exactament una
- * targeta per línia. Cap dependència externa.
+ * cel·les (es col·lapsen a un espai). El nom del fitxer deriva de
+ * `simulatorConfig.id`. Cap dependència externa.
  */
 
-import type { GlossaryTerm } from '../config/simulatorConfig';
+import { simulatorConfig, type GlossaryTerm } from '../config/simulatorConfig';
 
-export const ANKI_FILENAME = 'tcai-sim-glossari-anki.tsv';
+export const ANKI_FILENAME = `${simulatorConfig.id}-glossari-anki.tsv`;
 
 /** Col·lapsa tabuladors i salts de línia a un sol espai. */
 export function sanitizeAnkiCell(value: string): string {

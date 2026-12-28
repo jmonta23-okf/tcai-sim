@@ -28,7 +28,7 @@ export const TrustBadge: FC<TrustBadgeProps> = ({ provenance, todayIso, classNam
       className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
         STYLES[status] ?? STYLES['machine-confirmed']
       } ${className}`}
-      title={`Governança OKF ${'0.3'} · verificat per: ${verifiedBy} · caduca: ${provenance.staleAfter}`}
+      title={`Revisió docent: ${verifiedBy} · data límit de revisió: ${provenance.staleAfter}`}
     >
       {TRUST_LABELS[status]}
       <span className="font-normal opacity-70">· {provenance.staleAfter}</span>

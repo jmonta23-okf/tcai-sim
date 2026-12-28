@@ -6,14 +6,22 @@
  *      base oberta pel navegador (si `indexedDB.databases` està disponible).
  *   2. `localStorage` (codi/àlies d'alumne, reflexions, configuració…).
  *   3. `sessionStorage` (inclosa la sessió docent).
- *   4. Les cachés del Service Worker (`caches`), si existeixen.
+ *   4. Només les cachés de DADES D'USUARI (si n'hi ha). MAI les cachés de
+ *      l'app-shell del Service Worker (`<prefix>-*`), perquè l'aplicació
+ *      continuï funcionant 100 % offline després del Pànic RGPD.
  *
  * Les operacions són idempotents i tolerants a errors: si una part falla, les
  * altres s'executen igualment. El resultat informa de què s'ha buidat.
  * L'entorn es pot injectar (`PanicEnv`) per testar-ho amb mocks.
  */
 
+import { STORAGE_PREFIX } from '../config/simulatorConfig';
 import { db } from './db';
+
+/** Prefix de les cachés de l'app-shell del Service Worker (no s'esborren mai). */
+export const APP_SHELL_CACHE_PREFIX = `${STORAGE_PREFIX}-`;
+/** Prefix reservat a possibles cachés de dades d'usuari (aquestes sí s'esborren). */
+export const USER_DATA_CACHE_PREFIX = `${STORAGE_PREFIX}-user-data`;
 
 export interface PanicEnv {
   deleteDatabase: () => Promise<void>;
@@ -68,16 +76,26 @@ export async function deleteIndexedDbSafe(errors: string[] = []): Promise<boolea
   return ok;
 }
 
-/** Esborra totes les cachés del Service Worker. Retorna quantes n'ha esborrat. */
-export async function clearCachesSafe(errors: string[] = []): Promise<number> {
-  const cacheStorage = (globalThis as { caches?: CacheStorage }).caches;
+/**
+ * Esborra NOMÉS les cachés de dades d'usuari (`<prefix>-user-data*`).
+ * Mai no esborra les cachés de l'app-shell del Service Worker (`<prefix>-<hash>`),
+ * de manera que l'aplicació continua funcionant offline després del pànic.
+ * Retorna quantes cachés ha esborrat.
+ */
+export async function clearCachesSafe(
+  errors: string[] = [],
+  cacheStorage: Pick<CacheStorage, 'keys' | 'delete'> | undefined = (
+    globalThis as { caches?: CacheStorage }
+  ).caches
+): Promise<number> {
   if (!cacheStorage) return 0;
   try {
     const keys = await cacheStorage.keys();
-    for (const key of keys) {
+    const userDataKeys = keys.filter((key) => key.startsWith(USER_DATA_CACHE_PREFIX));
+    for (const key of userDataKeys) {
       await cacheStorage.delete(key);
     }
-    return keys.length;
+    return userDataKeys.length;
   } catch (e) {
     errors.push(`Caches: ${(e as Error).message}`);
     return 0;

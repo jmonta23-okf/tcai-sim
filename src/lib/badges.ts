@@ -1,13 +1,17 @@
 /**
- * badges.ts — 6 insígnies formatives derivades d'evidències reals de TCAI-SIM.
+ * badges.ts — 7 insígnies formatives derivades d'evidències reals de TCAI-SIM.
  *
- * Cada insígnia es desbloqueja només amb dades de `actionLogs` (estació
- * completada i, quan cal, sense errors ni Línies Vermelles). Cap insígnia
- * per clics ornamentals.
+ * · Les insígnies exigeixen **ítems/casos diferents** (`caseId` o clau del
+ *   detall): repetir 10 vegades el mateix cas no les desbloqueja.
+ * · Qualsevol Línia Vermella registrada en un mòdul en bloqueja les insígnies
+ *   de precisió fins que l'estació es resol correctament.
+ * · Els esdeveniments de sistema no compten com a intents.
  */
 
-import type { ActionLog } from './exportSchema';
+import { normalizeEventType } from './analytics';
 import type { EvidenceSummary } from './evidence';
+import type { ActionLog } from './exportSchema';
+import { AI_AUDIT_PASS_THRESHOLD } from './aiAuditCases';
 import { redLineCases } from './trapCases';
 
 export type BadgeId =
@@ -30,6 +34,15 @@ export interface BadgeDefinition {
 export interface BadgeStatus extends BadgeDefinition {
   unlocked: boolean;
 }
+
+export interface BadgeContext {
+  evidence: EvidenceSummary;
+  logs: readonly ActionLog[];
+  hasReflection?: boolean;
+}
+
+/** Nombre mínim d'ítems/casos diferents per desbloquejar una insígnia d'estació. */
+export const MIN_DISTINCT_ITEMS = 3;
 
 export const BADGES: readonly BadgeDefinition[] = [
   {
@@ -89,56 +102,91 @@ export const BADGES: readonly BadgeDefinition[] = [
   },
 ];
 
-/** Avalua les 6 insígnies sobre les evidències de l'alumne actiu. */
-export function evaluateBadges(
-  evidence: EvidenceSummary,
-  logs: readonly ActionLog[]
-): Record<BadgeId, boolean> {
+/** Clau d'ítem/cas d'un log: `caseId` o el prefix del detall (`item:valor`). */
+export function caseKeyOf(log: ActionLog): string {
+  if (log.caseId && log.caseId.trim() !== '') return log.caseId.trim();
+  const detail = (log.details ?? '').trim();
+  if (detail !== '') return detail.split(':')[0];
+  return log.action;
+}
+
+/**
+ * Avalua les 7 insígnies sobre les evidències de l'alumne actiu.
+ */
+export function evaluateBadges(context: BadgeContext): Record<BadgeId, boolean> {
+  const { evidence, logs } = context;
   const byModule = new Map(evidence.modules.map((m) => [m.moduleId, m]));
 
   const isCompleted = (moduleId: string): boolean =>
     byModule.get(moduleId)?.completed === true;
 
-  const isClean = (moduleId: string): boolean => {
-    const rows = logs.filter((l) => l.moduleId === moduleId);
-    return rows.length > 0 && !rows.some((l) => l.isError);
+  const moduleLogs = (moduleId: string): ActionLog[] =>
+    logs.filter((l) => l.moduleId === moduleId);
+
+  const graded = (moduleId: string): ActionLog[] =>
+    moduleLogs(moduleId).filter((l) => normalizeEventType(l) === 'graded_attempt');
+
+  /** Cert si hi ha alguna Línia Vermella sense resoldre en el mòdul. */
+  const hasRedLine = (moduleId: string): boolean => {
+    const rows = [...moduleLogs(moduleId)].sort((a, b) =>
+      a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : 0
+    );
+    const isResolvedAfter = (index: number, key: string): boolean =>
+      rows.slice(index + 1).some((later) => {
+        if (later.isError === true) return false;
+        if (later.action === 'module_complete') return true;
+        return (
+          normalizeEventType(later) === 'graded_attempt' && caseKeyOf(later) === key
+        );
+      });
+    return rows.some(
+      (row, index) => row.action === 'red_line' && !isResolvedAfter(index, caseKeyOf(row))
+    );
   };
+
+  const distinctItems = (moduleId: string): number =>
+    new Set(graded(moduleId).map(caseKeyOf)).size;
+
+  const isClean = (moduleId: string): boolean => {
+    const rows = graded(moduleId);
+    return rows.length > 0 && !rows.some((l) => l.isError) && !hasRedLine(moduleId);
+  };
+
+  const stationBadge = (moduleId: string, needClean: boolean): boolean =>
+    isCompleted(moduleId) &&
+    !hasRedLine(moduleId) &&
+    distinctItems(moduleId) >= MIN_DISTINCT_ITEMS &&
+    (!needClean || isClean(moduleId));
 
   const lvIds = redLineCases().map((c) => c.id);
   const lvOkIds = new Set(
     logs
       .filter((l) => l.moduleId === 'trap-cases' && l.action === 'trap_answer')
-      .map((l) => l.details ?? '')
-      .filter((d) => d.endsWith(':ok'))
-      .map((d) => d.split(':')[0])
+      .filter((l) => !l.isError && (l.details ?? '').endsWith(':ok'))
+      .map((l) => caseKeyOf(l))
   );
 
-  const auditLogs = logs.filter((l) => l.moduleId === 'audit-ai');
   const auditPassedIds = new Set(
-    auditLogs
-      .filter((l) => l.action === 'ai_audit_case')
-      .map((l) => l.details ?? '')
-      .filter((d) => d.includes(':pass:'))
-      .map((d) => d.split(':')[0])
+    graded('audit-ai')
+      .filter((l) => l.action === 'ai_audit_case' && !l.isError)
+      .filter((l) => (l.details ?? '').includes(':pass:'))
+      .map((l) => caseKeyOf(l))
   );
-  const auditRedLine = auditLogs.some((l) => l.action === 'red_line');
 
   return {
-    'guardia-residus': isCompleted('residus') && isClean('residus'),
-    'mans-netes': isCompleted('mans-epi'),
-    'mestre-constants': isCompleted('constants') && isClean('constants'),
-    'cadena-esteril': isCompleted('esterilitzacio'),
-    'escriba-dental': isCompleted('odontograma'),
+    'guardia-residus': stationBadge('residus', true),
+    'mans-netes': stationBadge('mans-epi', false),
+    'mestre-constants': stationBadge('constants', true),
+    'cadena-esteril': stationBadge('esterilitzacio', false),
+    'escriba-dental': stationBadge('odontograma', false),
     'detector-lv': lvIds.length > 0 && lvIds.every((id) => lvOkIds.has(id)),
-    'ai-auditor': auditPassedIds.size >= 6 && !auditRedLine,
+    'ai-auditor':
+      auditPassedIds.size >= AI_AUDIT_PASS_THRESHOLD && !hasRedLine('audit-ai'),
   };
 }
 
 /** Llista d'insígnies amb el seu estat per pintar-les a la interfície. */
-export function getBadgeStatuses(
-  evidence: EvidenceSummary,
-  logs: readonly ActionLog[]
-): BadgeStatus[] {
-  const unlocked = evaluateBadges(evidence, logs);
+export function getBadgeStatuses(context: BadgeContext): BadgeStatus[] {
+  const unlocked = evaluateBadges(context);
   return BADGES.map((badge) => ({ ...badge, unlocked: unlocked[badge.id] }));
 }

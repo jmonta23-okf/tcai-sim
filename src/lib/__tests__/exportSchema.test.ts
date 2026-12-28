@@ -169,10 +169,10 @@ describe('buildAggregatedCsv', () => {
     expect(csv.charCodeAt(0)).toBe(0xfeff);
     expect(csv).toContain('Exportat;2026-12-01T10:10:00.000Z');
     expect(csv).toContain('Alumnes;1');
-    expect(csv).toContain('Modul;Accions;Errors;Precisio_%;Temps_mitja_s');
-    expect(csv).toContain('demo;2;0;100,0;2,0');
-    expect(csv).toContain('Codi;Curs;Accions;Errors;Reflexio;Temps_mitja_s');
-    expect(csv).toContain('A01;;2;0;M’ha costat la segona part;2,0');
+    expect(csv).toContain('Modul;Intents;Errors;Precisio_%;Temps_mitja_s');
+    expect(csv).toContain('demo;1;0;100,0;1,5');
+    expect(csv).toContain('Codi;NIA;Curs;Intents;Errors;Reintents;Reflexio;Temps_mitja_s');
+    expect(csv).toContain('A01;—;;1;0;0;M’ha costat la segona part;1,5');
     expect(csv.split('\r\n').length).toBeGreaterThan(5);
   });
 

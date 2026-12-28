@@ -50,8 +50,12 @@ export const StudentDebrief: FC = () => {
 
   const badges = useMemo(
     () =>
-      getBadgeStatuses(evidence, logs),
-    [evidence, logs]
+      getBadgeStatuses({
+        evidence,
+        logs,
+        hasReflection: reflection.trim().length > 0,
+      }),
+    [evidence, logs, reflection]
   );
 
   const course = simulatorConfig.cycleCode;
@@ -76,6 +80,9 @@ export const StudentDebrief: FC = () => {
         ...(row.isError !== undefined ? { isError: row.isError } : {}),
         ...(row.durationMs !== undefined ? { durationMs: row.durationMs } : {}),
         ...(row.details !== undefined ? { details: row.details } : {}),
+        ...(row.eventType !== undefined ? { eventType: row.eventType } : {}),
+        ...(row.isRetry !== undefined ? { isRetry: row.isRetry } : {}),
+        ...(row.caseId !== undefined ? { caseId: row.caseId } : {}),
       })),
       anonymized: true,
     });
@@ -133,7 +140,8 @@ export const StudentDebrief: FC = () => {
                 >
                   <span className="font-semibold text-slate-700">{mod.label}</span>
                   <span className="text-slate-500">
-                    {mod.actions} accions · {mod.errors} errors ·{' '}
+                    {mod.gradedAttempts} intents · {mod.errors} errors
+                    {mod.retries > 0 ? ` · ${mod.retries} reintents` : ''} ·{' '}
                     <Clock size={11} className="inline" aria-hidden="true" />{' '}
                     {formatDuration(mod.meanDurationMs)}
                   </span>

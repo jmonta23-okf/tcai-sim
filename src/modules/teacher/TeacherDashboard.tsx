@@ -26,7 +26,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Download, FileUp, Map as MapIcon, Trash2, Users } from 'lucide-react';
+import { CheckCircle, Download, FileUp, Map as MapIcon, Trash2, Users } from 'lucide-react';
 import { simulatorConfig } from '../../config/simulatorConfig';
 import { db, type AliasNiaRow } from '../../lib/db';
 import {
@@ -48,14 +48,16 @@ import {
   subscribeCustomCases,
   type StoredCustomCases,
 } from '../../lib/customCasesStore';
-import { parseCustomCasesJson } from '../../lib/customCasesSchema';
-
-const TODAY_ISO = new Date().toISOString().slice(0, 10);
+import { buildClassroomPack, parseCustomCasesJson } from '../../lib/customCasesSchema';
+import { reviewCustomCase } from '../../lib/customCasesStore';
+import { isHumanReviewed } from '../../lib/okfGovernance';
 
 function formatMeanDuration(ms: number | null): string {
   if (ms === null) return '—';
   return `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
 }
+
+const TODAY_ISO = new Date().toISOString().slice(0, 10);
 
 function sortAliasRows(rows: AliasNiaRow[]): AliasNiaRow[] {
   return rows.sort((a, b) => a.alias.localeCompare(b.alias));
@@ -78,6 +80,9 @@ export const TeacherDashboard: FC = () => {
   const [customInput, setCustomInput] = useState('');
   const [customErrors, setCustomErrors] = useState<string[]>([]);
   const [customMessage, setCustomMessage] = useState<string | null>(null);
+  const [reviewer, setReviewer] = useState('');
+  const [packTitle, setPackTitle] = useState(`${simulatorConfig.shortName} · paquet d’aula`);
+  const [packReviewedOnly, setPackReviewedOnly] = useState(false);
 
   const loadAliasMap = useCallback(async () => {
     try {
@@ -164,9 +169,11 @@ export const TeacherDashboard: FC = () => {
 
   const handleExportCsv = () => {
     if (payloads.length === 0) return;
+    const niaByAlias: Record<string, string> = {};
+    for (const row of aliasMap) niaByAlias[row.alias.trim().toUpperCase()] = row.nia;
     downloadText(
       datedFilename('resum_classe', 'csv'),
-      buildAggregatedCsv(payloads),
+      buildAggregatedCsv(payloads, new Date(), { niaByAlias }),
       'text/csv;charset=utf-8'
     );
   };
@@ -254,7 +261,7 @@ export const TeacherDashboard: FC = () => {
     setCustomCases(next);
     setCustomErrors([]);
     setCustomMessage(
-      `Importats ${res.bundle.trapCases.length + res.bundle.aiAuditCases.length} casos personalitzats (només locals, pendents de revisió docent).`
+      `Importats ${res.bundle.aiAuditCases.length} casos personalitzats (només locals, pendents de revisió docent).`
     );
     setCustomInput('');
   };
@@ -282,8 +289,55 @@ export const TeacherDashboard: FC = () => {
 
   const customTrapCount = customCases.trapCases.length;
   const customAuditCount = customCases.aiAuditCases.length;
+  const customCount = customTrapCount + customAuditCount;
+  const reviewedCount = [...customCases.trapCases, ...customCases.aiAuditCases].filter((c) =>
+    isHumanReviewed(c.provenance)
+  ).length;
+  const pendingCount = customCount - reviewedCount;
 
-  return (    <section className="space-y-4" data-teacher-dashboard>
+  const markReviewed = (caseId: string) => {
+    const next = reviewCustomCase(caseId, reviewer.trim() === '' ? 'docent' : reviewer);
+    setCustomCases(next);
+    setCustomMessage(`Cas «${caseId}» marcat com a validat docent.`);
+  };
+
+  const exportClassroomPack = () => {
+    const keep = (c: { provenance: Parameters<typeof isHumanReviewed>[0] }) =>
+      !packReviewedOnly || isHumanReviewed(c.provenance);
+    const selected: StoredCustomCases = {
+      trapCases: customCases.trapCases.filter(keep),
+      aiAuditCases: customCases.aiAuditCases.filter(keep),
+    };
+    const selectedCount = selected.trapCases.length + selected.aiAuditCases.length;
+    if (selectedCount === 0) {
+      setCustomMessage(
+        packReviewedOnly
+          ? 'No hi ha cap cas revisat per incloure al paquet.'
+          : 'No hi ha cap cas personalitzat per incloure al paquet.'
+      );
+      return;
+    }
+    const pack = buildClassroomPack(selected, {
+      title: packTitle.trim() || `${simulatorConfig.shortName} · paquet d’aula`,
+      cycleLabel: `${simulatorConfig.cycle} (${simulatorConfig.cycleCode})`,
+    });
+    downloadText(
+      datedFilename(`paquet-aula_${pack.packId}`, 'json'),
+      JSON.stringify(pack, null, 2),
+      'application/json'
+    );
+    const pending = [...selected.trapCases, ...selected.aiAuditCases].filter(
+      (c) => !isHumanReviewed(c.provenance)
+    ).length;
+    setCustomMessage(
+      pending > 0
+        ? `Paquet exportat amb ${selectedCount} casos (${pending} pendents de revisió docent: al paquet hi constaran com a pendents).`
+        : `Paquet exportat amb ${selectedCount} casos revisats.`
+    );
+  };
+
+  return (
+    <section className="space-y-4" data-teacher-dashboard>
       <div className="rounded-xl border border-slate-200 bg-white p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -572,9 +626,9 @@ export const TeacherDashboard: FC = () => {
         </h3>
         <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
           Importa un fitxer .json o enganxa el JSON generat amb el{' '}
-          <code>docs/PAQUET_LLM_CASOS.md</code>. Els casos es desen només en aquest navegador i
-          queden marcats com a <strong>pendents de revisió docent</strong> abans d’usar-se a examen
-          (mai no es marquen com a validats per una persona).
+          <code>docs/PAQUET_LLM_CASOS.md</code>. Els casos (Trap Cases i «Audita la IA») es desen
+          només en aquest navegador i queden marcats com a <strong>pendents de revisió docent</strong>{' '}
+          fins que els revises amb «He revisat aquest cas».
         </p>
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -587,14 +641,14 @@ export const TeacherDashboard: FC = () => {
               onChange={(e) => void handleCustomFile(e)}
             />
           </label>
-          {customTrapCount + customAuditCount > 0 && (
+          {customCount > 0 && (
             <button
               type="button"
               onClick={wipeCustomCases}
               className="flex items-center gap-1 rounded-md border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100"
             >
               <Trash2 size={12} aria-hidden="true" />
-              Esborra els casos personalitzats ({customTrapCount + customAuditCount})
+              Esborra els casos personalitzats ({customCount})
             </button>
           )}
         </div>
@@ -607,7 +661,7 @@ export const TeacherDashboard: FC = () => {
           value={customInput}
           onChange={(e) => setCustomInput(e.target.value)}
           rows={4}
-          placeholder='{ "cases": [ { "kind": "trap-case", … } ] }'
+          placeholder='{ "cases": [ { "kind": "ai-audit", … } ] }'
           className="mt-1 w-full rounded-md border border-slate-300 p-2 font-mono text-[11px] focus:border-blue-600 focus:outline-none"
         />
         <div className="mt-2">
@@ -637,37 +691,94 @@ export const TeacherDashboard: FC = () => {
           </p>
         )}
 
-        {customTrapCount + customAuditCount > 0 && (
+        {customCount > 0 && (
           <ul className="mt-3 space-y-1.5">
-            {customCases.trapCases.map((c) => (
+            {[
+              ...customCases.trapCases.map((c) => ({ kind: 'Trap Cases · Crèdit ' + c.credit, ...c })),
+              ...customCases.aiAuditCases.map((c) => ({ kind: 'Audita la IA · Crèdit ' + c.credit, ...c })),
+            ].map((c) => (
               <li
-                key={`trap-${c.id}`}
+                key={`custom-${c.id}`}
                 className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-100 bg-slate-50 px-3 py-2 text-xs"
               >
                 <span>
                   <span className="font-semibold text-slate-800">{c.title}</span>{' '}
                   <span className="text-[10px] text-slate-400">
-                    · Trap Case · {c.id}
+                    · {c.kind} · {c.id}
                   </span>
                 </span>
-                <TrustBadge provenance={c.provenance} todayIso={TODAY_ISO} />
-              </li>
-            ))}
-            {customCases.aiAuditCases.map((c) => (
-              <li
-                key={`audit-${c.id}`}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-100 bg-slate-50 px-3 py-2 text-xs"
-              >
-                <span>
-                  <span className="font-semibold text-slate-800">{c.title}</span>{' '}
-                  <span className="text-[10px] text-slate-400">
-                    · Audita la IA · {c.id}
-                  </span>
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <TrustBadge provenance={c.provenance} todayIso={TODAY_ISO} />
+                  {!isHumanReviewed(c.provenance) && (
+                    <button
+                      type="button"
+                      onClick={() => markReviewed(c.id)}
+                      className="flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-800 hover:bg-emerald-100"
+                    >
+                      <CheckCircle size={11} aria-hidden="true" />
+                      He revisat aquest cas
+                    </button>
+                  )}
                 </span>
-                <TrustBadge provenance={c.provenance} todayIso={TODAY_ISO} />
               </li>
             ))}
           </ul>
+        )}
+
+        {customCount > 0 && (
+          <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Circuit Docent → Alumne · Paquet d’aula
+            </h4>
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+              1) Marca com a revisats els casos que vulguis publicar · 2) Exporta el paquet · 3)
+              L’alumnat el carrega des de la pantalla d’activitats (sense PIN docent).
+            </p>
+            <div className="mt-2 flex flex-wrap items-end gap-2">
+              <label className="text-[11px] font-semibold text-slate-600">
+                Identificador o inicials del revisor (opcional)
+                <input
+                  value={reviewer}
+                  onChange={(e) => setReviewer(e.target.value)}
+                  placeholder="docent"
+                  maxLength={40}
+                  className="mt-0.5 block w-40 rounded-md border border-slate-300 px-2 py-1 text-xs focus:border-blue-600 focus:outline-none"
+                />
+              </label>
+              <label className="text-[11px] font-semibold text-slate-600">
+                Títol del paquet
+                <input
+                  value={packTitle}
+                  onChange={(e) => setPackTitle(e.target.value)}
+                  maxLength={140}
+                  className="mt-0.5 block w-64 rounded-md border border-slate-300 px-2 py-1 text-xs focus:border-blue-600 focus:outline-none"
+                />
+              </label>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={packReviewedOnly}
+                  onChange={(e) => setPackReviewedOnly(e.target.checked)}
+                />
+                Només els casos revisats ({reviewedCount})
+              </label>
+              <button
+                type="button"
+                onClick={exportClassroomPack}
+                className="flex items-center gap-1 rounded-md bg-blue-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-800"
+              >
+                <Download size={12} aria-hidden="true" />
+                Exportar paquet d’aula (.json)
+              </button>
+              {pendingCount > 0 && !packReviewedOnly && (
+                <span className="text-[11px] font-semibold text-amber-700" role="status">
+                  Avís: {pendingCount} cas(os) pendent(s) de revisió docent dins el paquet.
+                </span>
+              )}
+            </div>
+          </div>
         )}
       </div>
     </section>

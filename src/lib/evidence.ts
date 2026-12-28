@@ -1,15 +1,16 @@
 /**
  * evidence.ts — motor pur d'avaluació basada en evidències reals.
  *
- * No compta clics ornamentals: cada mètrica surt dels `actionLogs` que
- * l'alumnat ha generat fent l'activitat (accions, errors, durada real).
- * Els mòduls sense cap acció queden amb 0 evidències i `completed: false`.
+ * Els KPIs de precisió (%) i d'errors només es calculen sobre **intents
+ * avaluables** (`graded_attempt`): els esdeveniments de sistema (mòdul
+ * completat, reinici…) no inflen ni dilueixen el percentatge.
  */
 
 import type { ActionLog } from './exportSchema';
 import { meanDurationMs } from './exportSchema';
+import { gradableLogs, summarizeAttempts } from './analytics';
 
-/** Acció convencions per marcar que un mòdul s'ha completat correctament. */
+/** Acció convenció per marcar que un mòdul s'ha completat correctament. */
 export const MODULE_COMPLETE_ACTION = 'module_complete';
 
 export interface ModuleDescriptor {
@@ -20,30 +21,37 @@ export interface ModuleDescriptor {
 export interface ModuleEvidence {
   moduleId: string;
   label: string;
+  /** Tots els registres del mòdul (inclou esdeveniments de sistema). */
   actions: number;
+  /** Intents avaluables. */
+  gradedAttempts: number;
+  /** Errors només sobre intents avaluables. */
   errors: number;
-  /** Percentatge d'accions sense error (null si no hi ha accions). */
+  /** Percentatge d'encert sobre intents avaluables (null si no n'hi ha). */
   accuracyPct: number | null;
-  /** Durada mitjana real (ms) dels logs que la informen (null si cap). */
+  /** Durada mitjana real (ms) dels intents avaluables que la informen. */
   meanDurationMs: number | null;
   /** Cert si hi ha una acció `module_complete` sense error en aquest mòdul. */
   completed: boolean;
   /** Nombre d'alumnes diferents amb alguna acció en aquest mòdul. */
   students: number;
+  /** Reintents registrats al mòdul. */
+  retries: number;
+  /** Línies Vermelles registrades al mòdul. */
+  redLines: number;
 }
 
 export interface EvidenceSummary {
   totalActions: number;
+  gradedAttempts: number;
   totalErrors: number;
   accuracyPct: number | null;
   meanDurationMs: number | null;
   completedModules: number;
+  retries: number;
+  redLines: number;
+  distinctCases: number;
   modules: ModuleEvidence[];
-}
-
-function accuracy(actions: number, errors: number): number | null {
-  if (actions === 0) return null;
-  return Math.round(((actions - errors) / actions) * 1000) / 10;
 }
 
 function summarizeModule(
@@ -51,16 +59,19 @@ function summarizeModule(
   label: string,
   logs: readonly ActionLog[]
 ): ModuleEvidence {
-  const errors = logs.filter((l) => l.isError).length;
+  const stats = summarizeAttempts(logs);
   return {
     moduleId,
     label,
     actions: logs.length,
-    errors,
-    accuracyPct: accuracy(logs.length, errors),
-    meanDurationMs: meanDurationMs(logs),
+    gradedAttempts: stats.gradedAttempts,
+    errors: stats.gradedErrors,
+    accuracyPct: stats.accuracyPct,
+    meanDurationMs: meanDurationMs(gradableLogs(logs)),
     completed: logs.some((l) => !l.isError && l.action === MODULE_COMPLETE_ACTION),
     students: new Set(logs.map((l) => l.studentId.trim().toUpperCase())).size,
+    retries: stats.retries,
+    redLines: stats.redLines,
   };
 }
 
@@ -79,7 +90,7 @@ export function computeEvidence(
     if (!known.has(log.moduleId)) known.set(log.moduleId, log.moduleId);
   }
 
-  const allErrors = logs.filter((l) => l.isError).length;
+  const stats = summarizeAttempts(logs);
   const perModule: ModuleEvidence[] = [];
   for (const [moduleId, label] of known) {
     perModule.push(
@@ -93,10 +104,14 @@ export function computeEvidence(
 
   return {
     totalActions: logs.length,
-    totalErrors: allErrors,
-    accuracyPct: accuracy(logs.length, allErrors),
-    meanDurationMs: meanDurationMs(logs),
+    gradedAttempts: stats.gradedAttempts,
+    totalErrors: stats.gradedErrors,
+    accuracyPct: stats.accuracyPct,
+    meanDurationMs: meanDurationMs(gradableLogs(logs)),
     completedModules: perModule.filter((m) => m.completed).length,
+    retries: stats.retries,
+    redLines: stats.redLines,
+    distinctCases: stats.distinctCases,
     modules: perModule,
   };
 }

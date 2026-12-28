@@ -81,9 +81,11 @@ Una tasca està feta quan:
 
 ---
 
-## Nota opcional per a l’entorn privat de l’autor
+---
 
-> Només per a l’entorn de desenvolupament de Josep; no cal per col·laborar.
+<sub>**Peu opcional · entorn privat de l’autor** (no cal per col·laborar).</sub>
+
+<sub>Només per a l’entorn de desenvolupament de Josep.</sub>
 
 - Node Linux del contenidor: `export PATH=/opt/hermes/tools/node-26.12.1-linux-arm64/bin:$PATH`
 - Ruta de treball dins el contenidor: `/opt/data/vault/tcai-sim`

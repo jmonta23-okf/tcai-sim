@@ -5,11 +5,13 @@
  * per una «IA de propòsit general», tria la categoria d'error i rep feedback
  * amb referències oficials. Error crític no detectat = Línia Vermella.
  *
- * Nota transparent: cap IA s'executa en temps real (OIA-29).
+ * Nota transparent: cap IA s'executa en temps real; són exemples estàtics de
+ * pràctica per entrenar el pensament crític.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle, Info, RotateCcw, ShieldAlert, XCircle } from 'lucide-react';
+import { ClassroomPackLoader } from '../../components/shared/ClassroomPackLoader';
 import { ReferenceList } from '../../components/shared/ReferenceList';
 import { TrustBadge } from '../../components/shared/TrustBadge';
 import { useStation } from '../../hooks/useStation';
@@ -18,10 +20,21 @@ import {
   AI_AUDIT_PASS_THRESHOLD,
   AI_ERROR_CATEGORIES,
   evaluateAiAudit,
+  mergeAiAuditCases,
   type AiAuditCase,
   type AiAuditEvaluation,
   type AiErrorCategory,
 } from '../../lib/aiAuditCases';
+import {
+  attemptStore,
+  hasActiveRedLine,
+  type CaseAttemptState,
+} from '../../lib/attemptStore';
+import {
+  readClassroomPack,
+  subscribeClassroomPack,
+  type StoredClassroomPack,
+} from '../../lib/classroomPackStore';
 import {
   isCustomProvenance,
   readCustomCases,
@@ -37,28 +50,43 @@ interface CaseAttempt {
 }
 
 export default function AuditAiStation() {
-  const { record, complete, completed } = useStation('audit-ai');
+  const { record, complete, completed, studentId } = useStation('audit-ai');
   const [customCases, setCustomCases] = useState<AiAuditCase[]>(
     () => readCustomCases().aiAuditCases
   );
+  const [pack, setPack] = useState<StoredClassroomPack | null>(() => readClassroomPack());
+  const [attemptMap, setAttemptMap] = useState<Record<string, CaseAttemptState>>(() =>
+    studentId ? attemptStore.read(studentId) : {}
+  );
+  const refreshAttempts = useCallback(() => {
+    setAttemptMap(studentId ? attemptStore.read(studentId) : {});
+  }, [studentId]);
   const [index, setIndex] = useState(0);
   const [attempt, setAttempt] = useState<CaseAttempt>({ selected: [], category: null, result: null });
   const [passedCases, setPassedCases] = useState<string[]>([]);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    const unsubscribe = subscribeCustomCases(() => {
+    const unsubCustom = subscribeCustomCases(() => {
       setCustomCases(readCustomCases().aiAuditCases);
     });
-    return unsubscribe;
+    const unsubPack = subscribeClassroomPack(() => setPack(readClassroomPack()));
+    return () => {
+      unsubCustom();
+      unsubPack();
+    };
   }, []);
 
+  const packCases = useMemo(() => pack?.aiAuditCases ?? [], [pack]);
   const cases: readonly AiAuditCase[] = useMemo(
-    () => [...AI_AUDIT_CASES, ...customCases],
-    [customCases]
+    () => mergeAiAuditCases(AI_AUDIT_CASES, customCases, packCases),
+    [customCases, packCases]
   );
   const current = cases[Math.min(index, cases.length - 1)];
   const isCustom = isCustomProvenance(current.provenance);
+  const fromPack = packCases.some((c) => c.id === current.id);
+  const currentAttempt = attemptMap[current.id];
+  const activeRedLine = hasActiveRedLine(currentAttempt);
 
   const toggleStatement = (id: string) => {
     if (attempt.result || failed) return;
@@ -76,15 +104,22 @@ export default function AuditAiStation() {
     setAttempt((prev) => ({ ...prev, result: res }));
 
     await record('ai_audit_case', {
+      caseId: current.id,
       isError: !res.passed,
       details: `${current.id}:${res.passed ? 'pass' : 'fail'}:${res.redLine ? 'lv' : 'ok'}`,
     });
 
     if (res.redLine) {
-      await record('red_line', { isError: true, details: `${current.id}:error_critic` });
+      await record('red_line', {
+        caseId: current.id,
+        isError: true,
+        details: `${current.id}:error_critic`,
+      });
+      refreshAttempts();
       setFailed(true);
       return;
     }
+    refreshAttempts();
 
     if (res.passed) {
       const nextPassed = passedCases.includes(current.id)
@@ -106,6 +141,7 @@ export default function AuditAiStation() {
 
   const retryCase = () => {
     setAttempt({ selected: [], category: null, result: null });
+    setFailed(false);
   };
 
   const retryStation = async () => {
@@ -113,6 +149,7 @@ export default function AuditAiStation() {
     setAttempt({ selected: [], category: null, result: null });
     setPassedCases([]);
     setFailed(false);
+    refreshAttempts();
     await record('station_retry', { details: 'nova temptativa d’Audita la IA' });
   };
 
@@ -130,8 +167,8 @@ export default function AuditAiStation() {
         <p className="mt-2 flex items-start gap-1.5 rounded-md bg-blue-50 p-2 text-[11px] leading-relaxed text-blue-900">
           <Info size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
           <span>
-            <strong>Nota transparent (OIA-29):</strong> cap IA s’executa en temps real: són exemples
-            estàtics creats per entrenar el pensament crític.
+            <strong>Nota transparent:</strong> cap IA s’executa en temps real: són exemples
+            estàtics de pràctica per entrenar el pensament crític.
           </span>
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] font-semibold">
@@ -148,6 +185,26 @@ export default function AuditAiStation() {
           )}
         </div>
       </header>
+
+      <ClassroomPackLoader />
+
+      {!failed && activeRedLine && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900"
+        >
+          <ShieldAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <div className="space-y-1">
+            <p className="font-bold">
+              Tens una Línia Vermella registrada en aquest cas (intent {currentAttempt?.attempts ?? 0})
+            </p>
+            <p>
+              Cal resoldre el cas: marca bé les afirmacions falses i la categoria perquè quedi
+              resolt abans de continuar.
+            </p>
+          </div>
+        </div>
+      )}
 
       {failed && (
         <div
@@ -179,6 +236,11 @@ export default function AuditAiStation() {
             {isCustom && (
               <span className="rounded-full border border-violet-300 bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-700">
                 Cas personalitzat local
+              </span>
+            )}
+            {fromPack && pack && (
+              <span className="rounded-full border border-blue-300 bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700">
+                Paquet: {pack.title}
               </span>
             )}
             <TrustBadge provenance={current.provenance} todayIso={TODAY_ISO} />

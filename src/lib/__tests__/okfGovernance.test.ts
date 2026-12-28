@@ -73,7 +73,7 @@ describe('trustStatus (OKF v0.3)', () => {
 
   it('té etiquetes llegibles per als quatre estats', () => {
     expect(TRUST_LABELS['human-reviewed']).toContain('Validat docent');
-    expect(TRUST_LABELS['machine-confirmed']).toContain('Revisió automàtica');
+    expect(TRUST_LABELS['machine-confirmed']).toContain('Comprovació automàtica');
     expect(TRUST_LABELS.stale).toContain('Caducat');
     expect(TRUST_LABELS.unverified).toContain('Pendent');
   });

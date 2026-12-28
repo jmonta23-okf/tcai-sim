@@ -6,21 +6,33 @@
  * suspèn l'estació.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle, Clock, ShieldAlert, XCircle } from 'lucide-react';
 import { useStation } from '../../hooks/useStation';
+import { ClassroomPackLoader } from '../../components/shared/ClassroomPackLoader';
 import { ReferenceList } from '../../components/shared/ReferenceList';
 import { TrustBadge } from '../../components/shared/TrustBadge';
+import {
+  hasActiveRedLine,
+  attemptStore,
+  type CaseAttemptState,
+} from '../../lib/attemptStore';
 import {
   isCustomProvenance,
   readCustomCases,
   subscribeCustomCases,
 } from '../../lib/customCasesStore';
 import {
+  readClassroomPack,
+  subscribeClassroomPack,
+  type StoredClassroomPack,
+} from '../../lib/classroomPackStore';
+import {
   TRAP_CASES,
   TRAP_CASE_TIME_SECONDS,
   evaluateTrapCase,
   evaluateTrapSession,
+  mergeTrapCases,
   type TrapCase,
   type TrapEvaluation,
 } from '../../lib/trapCases';
@@ -28,8 +40,15 @@ import {
 const TODAY_ISO = new Date().toISOString().slice(0, 10);
 
 export default function TrapCasesStation() {
-  const { record, complete, completed } = useStation('trap-cases');
+  const { record, complete, completed, studentId } = useStation('trap-cases');
   const [customCases, setCustomCases] = useState<TrapCase[]>(() => readCustomCases().trapCases);
+  const [pack, setPack] = useState<StoredClassroomPack | null>(() => readClassroomPack());
+  const [attemptMap, setAttemptMap] = useState<Record<string, CaseAttemptState>>(() =>
+    studentId ? attemptStore.read(studentId) : {}
+  );
+  const refreshAttempts = useCallback(() => {
+    setAttemptMap(studentId ? attemptStore.read(studentId) : {});
+  }, [studentId]);
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [feedback, setFeedback] = useState<TrapEvaluation | null>(null);
@@ -37,17 +56,25 @@ export default function TrapCasesStation() {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    const unsubscribe = subscribeCustomCases(() => {
+    const unsubCustom = subscribeCustomCases(() => {
       setCustomCases(readCustomCases().trapCases);
     });
-    return unsubscribe;
+    const unsubPack = subscribeClassroomPack(() => setPack(readClassroomPack()));
+    return () => {
+      unsubCustom();
+      unsubPack();
+    };
   }, []);
 
+  const packCases = useMemo(() => pack?.trapCases ?? [], [pack]);
   const cases: readonly TrapCase[] = useMemo(
-    () => [...TRAP_CASES, ...customCases],
-    [customCases]
+    () => mergeTrapCases(TRAP_CASES, customCases, packCases),
+    [customCases, packCases]
   );
   const trapCase = cases[Math.min(index, cases.length - 1)];
+  const fromPack = packCases.some((c) => c.id === trapCase.id);
+  const currentAttempt = attemptMap[trapCase.id];
+  const activeRedLine = hasActiveRedLine(currentAttempt);
   const answered = answers[trapCase.id] !== undefined;
   const expired = timeLeft === 0 && !answered;
 
@@ -66,13 +93,19 @@ export default function TrapCasesStation() {
     setAnswers((prev) => ({ ...prev, [trapCase.id]: optionIndex }));
     setFeedback(res);
     await record('trap_answer', {
+      caseId: trapCase.id,
       isError: !res.correct,
       details: `${trapCase.id}:${res.correct ? 'ok' : 'ko'}`,
     });
     if (res.redLine) {
-      await record('red_line', { isError: true, details: `${trapCase.id}:${trapCase.lvTag ?? 'LV'}` });
+      await record('red_line', {
+        caseId: trapCase.id,
+        isError: true,
+        details: `${trapCase.id}:${trapCase.lvTag ?? 'LV'}`,
+      });
       setFailed(true);
     }
+    refreshAttempts();
 
     if (Object.keys(answers).length + 1 === cases.length) {
       const nextAnswers = { ...answers, [trapCase.id]: optionIndex };
@@ -85,7 +118,12 @@ export default function TrapCasesStation() {
 
   const markTimeout = async () => {
     if (answered) return;
-    await record('trap_answer', { isError: true, details: `${trapCase.id}:timeout` });
+    await record('trap_answer', {
+      caseId: trapCase.id,
+      isError: true,
+      details: `${trapCase.id}:timeout`,
+    });
+    refreshAttempts();
     setAnswers((prev) => ({ ...prev, [trapCase.id]: -1 }));
     setFeedback({
       correct: false,
@@ -108,6 +146,7 @@ export default function TrapCasesStation() {
     setFeedback(null);
     setFailed(false);
     setTimeLeft(TRAP_CASE_TIME_SECONDS);
+    refreshAttempts();
   };
 
   return (
@@ -140,6 +179,8 @@ export default function TrapCasesStation() {
         </div>
       </header>
 
+      <ClassroomPackLoader />
+
       {failed && (
         <div
           role="alert"
@@ -162,6 +203,24 @@ export default function TrapCasesStation() {
         </div>
       )}
 
+      {!failed && activeRedLine && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900"
+        >
+          <ShieldAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <div className="space-y-1">
+            <p className="font-bold">
+              Tens una Línia Vermella registrada en aquest cas (intent {currentAttempt?.attempts ?? 0})
+            </p>
+            <p>
+              Cal resoldre el cas: respon correctament aquest cas perquè quedi resolt abans de
+              continuar.
+            </p>
+          </div>
+        </div>
+      )}
+
       <div className="rounded-xl border border-slate-200 bg-white p-5">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-sm font-bold text-slate-800">{trapCase.title}</h3>
@@ -176,6 +235,11 @@ export default function TrapCasesStation() {
           {isCustomProvenance(trapCase.provenance) && (
             <span className="rounded-full border border-violet-300 bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-700">
               Cas personalitzat local
+            </span>
+          )}
+          {fromPack && pack && (
+            <span className="rounded-full border border-blue-300 bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700">
+              Paquet: {pack.title}
             </span>
           )}
           <TrustBadge provenance={trapCase.provenance} todayIso={TODAY_ISO} />

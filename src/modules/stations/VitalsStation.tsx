@@ -362,10 +362,12 @@ function VitalsCaseCard({ caseData, disabled, onRecord, onDone, onRedLine }: Cas
 }
 
 export default function VitalsStation() {
-  const { record, complete, completed } = useStation('constants');
+  const { record, complete, completed, persistedRedLine } = useStation('constants');
   const [done, setDone] = useState<Record<string, boolean>>({});
   const [failed, setFailed] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const [redLineMessage, setRedLineMessage] = useState('');
+  const blocked = failed || (persistedRedLine && !retrying);
 
   const handleDone = async (caseId: string) => {
     if (done[caseId]) return;
@@ -385,6 +387,7 @@ export default function VitalsStation() {
   const reset = async () => {
     setDone({});
     setFailed(false);
+    setRetrying(true);
     setRedLineMessage('');
     await record('station_retry', { details: 'nova temptativa' });
   };
@@ -408,7 +411,7 @@ export default function VitalsStation() {
         )}
       </header>
 
-      {failed && (
+      {blocked && (
         <div
           role="alert"
           className="flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 p-4 text-xs text-red-800"
@@ -416,7 +419,10 @@ export default function VitalsStation() {
           <ShieldAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
           <div className="space-y-2">
             <p className="font-bold">Estació suspesa per una Línia Vermella</p>
-            <p>{redLineMessage}</p>
+            <p>
+              {redLineMessage ||
+                'Tens una Línia Vermella registrada en aquesta estació. Cal resoldre-la amb una nova temptativa.'}
+            </p>
             <button
               type="button"
               onClick={() => void reset()}
@@ -430,9 +436,9 @@ export default function VitalsStation() {
 
       {VITALS_CASES.map((caseData) => (
         <VitalsCaseCard
-          key={`${caseData.id}-${failed ? 'reset' : 'run'}`}
+          key={`${caseData.id}-${blocked ? 'reset' : 'run'}`}
           caseData={caseData}
-          disabled={failed || completed}
+          disabled={blocked || completed}
           onRecord={record}
           onDone={handleDone}
           onRedLine={handleRedLine}

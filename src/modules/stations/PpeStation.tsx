@@ -24,7 +24,7 @@ import {
 const SHUFFLED_STEPS: readonly PpeStepId[] = ['guants', 'mascareta', 'ulleres', 'bata'];
 
 export default function PpeStation() {
-  const { record, complete, completed } = useStation('mans-epi');
+  const { record, complete, completed, persistedRedLine } = useStation('mans-epi');
   const [selectedMoments, setSelectedMoments] = useState<string[]>([]);
   const [momentsResult, setMomentsResult] = useState<HandMomentsResult | null>(null);
   const [sequenced, setSequenced] = useState<{ donning: PpeStepId[]; doffing: PpeStepId[] }>({
@@ -39,6 +39,8 @@ export default function PpeStation() {
   const [isolationOk, setIsolationOk] = useState<Record<string, boolean>>({});
   const [isolationFeedback, setIsolationFeedback] = useState<Record<string, string>>({});
   const [failed, setFailed] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const blocked = failed || (persistedRedLine && !retrying);
   const [note, setNote] = useState<string | null>(null);
 
   const finish = async (flags: {
@@ -53,7 +55,7 @@ export default function PpeStation() {
   };
 
   const checkMoments = async () => {
-    if (failed || completed) return;
+    if (blocked || completed) return;
     const res = evaluateHandMoments(selectedMoments);
     setMomentsResult(res);
     await record('hand_moments', {
@@ -69,7 +71,7 @@ export default function PpeStation() {
   };
 
   const pickStep = async (kind: 'donning' | 'doffing', step: PpeStepId) => {
-    if (failed || completed) return;
+    if (blocked || completed) return;
     const current = sequenced[kind];
     if (current.includes(step) || current.length >= 4) return;
     const next = [...current, step];
@@ -81,6 +83,7 @@ export default function PpeStation() {
     setNote(res.message);
     if (res.redLine) {
       await record('red_line', {
+        caseId: kind === 'donning' ? 'ppe-donning' : 'ppe-doffing',
         isError: true,
         details: `${kind}:mascareta_abans_dels_guants`,
       });
@@ -88,6 +91,7 @@ export default function PpeStation() {
       return;
     }
     await record(kind === 'donning' ? 'ppe_donning' : 'ppe_doffing', {
+      caseId: kind === 'donning' ? 'ppe-donning' : 'ppe-doffing',
       isError: !res.passed,
       details: next.join('>'),
     });
@@ -100,7 +104,7 @@ export default function PpeStation() {
   };
 
   const answerIsolation = async (scenarioId: string, answer: IsolationType) => {
-    if (failed || completed) return;
+    if (blocked || completed) return;
     const scenario = ISOLATION_SCENARIOS.find((s) => s.id === scenarioId);
     if (!scenario) return;
     const ev = evaluateIsolation(scenario, answer);
@@ -125,6 +129,7 @@ export default function PpeStation() {
     setSequenceResults({ donning: null, doffing: null });
     setNote(null);
     setFailed(false);
+    setRetrying(true);
     await record('station_retry', { details: 'repetició de seqüències EPI' });
   };
 
@@ -146,7 +151,7 @@ export default function PpeStation() {
         )}
       </header>
 
-      {failed && (
+      {blocked && (
         <div
           role="alert"
           className="flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 p-4 text-xs text-red-800"
@@ -154,7 +159,10 @@ export default function PpeStation() {
           <ShieldAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
           <div className="space-y-2">
             <p className="font-bold">Estació suspesa per una Línia Vermella</p>
-            <p>{note}</p>
+            <p>
+              {note ??
+                'Tens una Línia Vermella registrada en aquesta estació. Cal resoldre-la amb una nova temptativa.'}
+            </p>
             <button
               type="button"
               onClick={() => void resetSequences()}
@@ -181,7 +189,7 @@ export default function PpeStation() {
                   <input
                     type="checkbox"
                     checked={checked}
-                    disabled={failed || completed}
+                    disabled={blocked || completed}
                     onChange={(e) =>
                       setSelectedMoments((prev) =>
                         e.target.checked ? [...prev, q.id] : prev.filter((id) => id !== q.id)
@@ -198,7 +206,7 @@ export default function PpeStation() {
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button
             type="button"
-            disabled={failed || completed}
+            disabled={blocked || completed}
             onClick={() => void checkMoments()}
             className="rounded-md bg-blue-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-50"
           >
@@ -238,7 +246,7 @@ export default function PpeStation() {
                   <button
                     key={step}
                     type="button"
-                    disabled={failed || completed || used || sequenced[kind].length >= 4}
+                    disabled={blocked || completed || used || sequenced[kind].length >= 4}
                     onClick={() => void pickStep(kind, step)}
                     className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-blue-50 disabled:opacity-40"
                   >
@@ -319,7 +327,7 @@ export default function PpeStation() {
                       key={type}
                       type="button"
                       aria-pressed={selected}
-                      disabled={failed || completed}
+                      disabled={blocked || completed}
                       onClick={() => void answerIsolation(scenario.id, type)}
                       className={`rounded-md border px-2.5 py-1 text-[11px] font-bold ${
                         selected
