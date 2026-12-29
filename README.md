@@ -1,6 +1,6 @@
 # TCAI-SIM · Hospital / Residència Blanxart
 
-> Simulador web local per al **CFGM de Cures Auxiliars d’Infermeria (TCAI)** — terminologia LOGSE (Decret 203/1997) i **7 estacions interactives** amb **Línies Vermelles** (hard gates), odontograma FDI, «Audita la IA», governança **OKF v0.3** i avaluació per evidències. **Versió v1.2.0.**
+> Simulador web local per al **CFGM de Cures Auxiliars d’Infermeria (TCAI)** — terminologia LOGSE (Decret 203/1997) i **7 estacions interactives** amb **Línies Vermelles** (hard gates), odontograma FDI, «Audita la IA», governança **OKF v0.3** i avaluació per evidències. **Versió v1.3.0.**
 
 **Repositori:** <https://github.com/jmonta23-okf/tcai-sim> · **Issues:** <https://github.com/jmonta23-okf/tcai-sim/issues>
 
@@ -78,8 +78,8 @@ No hi ha `.env.example` al repo (es documenta aquí; `.env*` és al `.gitignore`
 | `src/modules/stations/` | Les 7 estacions interactives (React) |
 | `src/components/auth/`, `rgpd/`, `shared/` | Rol i sessió, Pànic RGPD, exportació, `StudentDebrief`, `DocumentationModal`, `ReferenceList`, `LicenseFooter` |
 | `src/modules/teacher/TeacherDashboard.tsx` | Importació JSON/CSV amb zod, dedupe, KPIs, Recharts, mapa local àlies↔NIA, CSV agregat |
-| `src/lib/db.ts`, `exportSchema.ts`, `evidence.ts`, `badges.ts` | Dexie v1 (`actionLogs`, `aliasToNiaMap`), schema v1 anonimitzat, CSV segur amb columna NIA i Reintents, evidències i 7 insígnies |
-| `src/lib/__tests__/` | 17 fitxers de test (187 tests), inclòs `classroomWorkflow.test.ts` |
+| `src/lib/db.ts`, `exportSchema.ts`, `evidence.ts`, `badges.ts` | Dexie v1 (`actionLogs`, `aliasToNiaMap`), schema v1 pseudonimitzat, CSV segur amb `Etiquetes` i `Reintents` (NIA només opt-in), evidències i 7 insígnies |
+| `src/lib/__tests__/` | 19 fitxers de test (207 tests), inclosos `classroomWorkflow.test.ts`, `studentCode.test.ts`, `serviceWorker.test.ts` i `normativeIntegrity.test.ts`; Playwright E2E a `tests/e2e/classroom.spec.ts` |
 | `index.md` | Índex del bundle OKF v0.3 (trust/freshness) |
 | `docs/adr/` | 3 ADR: zero IA runtime, terminologia LOGSE, offline PWA/Wrangler |
 | `docs/OKF_NODE_TCAI-SIM-01.md` | Node pont per al vault `TCAI-OKF` (Crèdits coberts, MIAE) |
@@ -92,11 +92,11 @@ No hi ha `.env.example` al repo (es documenta aquí; `.env*` és al `.gitignore`
 ## Privadesa, RGPD i IA
 
 - Totes les dades viuen al navegador (**IndexedDB**); cap petició externa (sense Google Fonts, sense analítica).
-- **Pànic RGPD en 2 passos**: esborra IndexedDB, `localStorage`, `sessionStorage` i les cachés de dades d'usuari (cal escriure `ESBORRAR`); **preserva la caché app-shell del Service Worker** perquè l'app continuï funcionant 100 % offline.
-- **Exportació anonimitzada per defecte** (només `studentId`), reflexió metacognitiva ≤ 1.000 caràcters i mapa local opcional **àlies ↔ NIA** (sense DNI; no s’exporta mai amb els payloads).
+- **Pànic RGPD en 2 passos**: diàleg accessible amb focus trap i confirmació `ESBORRAR`. **Alumne:** esborra només les seves dades (accions, reflexió, intents, progrés d'auditoria i perfil) sense tocar casos del docent, mapa àlies↔NIA, paquet de l'aula ni altres alumnes. **Docent:** esborrat total només des del panell. En tots dos casos es **preserva la caché app-shell del Service Worker** (100 % offline).
+- **Exportació pseudonimitzada per defecte** (només `studentId`/codi; marca `ANONIM` si el codi és invàlid), reflexió metacognitiva ≤ 1.000 caràcters i mapa local opcional **àlies ↔ NIA** (Número d'Identificació de l'Alumne; sense DNI; no s'exporta mai amb els payloads). El CSV agregat surt **sense NIA per defecte** (opt-in amb checkbox).
 - **OIA-07:** declaració visible a `NOTICE.md` i al `LicenseFooter`: cap IA en temps d’execució. **OIA-04:** zero inferència emocional. **OIA-05:** zero qualificació automàtica per IA.
 - **MIAE v2.1:** Desenvolupament **Nivell 4** (cocreació humà-IA) · Ús d’alumnat **Nivell 0** (sense IA).
-- **OKF v0.3 (trust/freshness):** tots els casos dels Trap Cases i d’«Audita la IA» porten procedència estructurada (`verified.by: process:kai-audit`, `staleAfter: 2027-06-30`) amb un xip visible (`TrustBadge`). Cap entrada no es marca com a `human:` fins que el docent titular la revisi; els casos personalitzats queden **pendents de revisió docent** (`unverified`) fins que el docent clica «He revisat aquest cas».
+- **OKF v0.3 (trust/freshness):** tots els casos dels Trap Cases i d’«Audita la IA» porten procedència estructurada (`verified.by: process:kai-audit`, `staleAfter` calculat amb `courseEndIso()`) amb un xip visible (`TrustBadge`). Cap entrada no es marca com a `human:` fins que el docent titular la revisi; els casos personalitzats queden **pendents de revisió docent** (`unverified`) fins que el docent clica «He revisat aquest cas»; les revisions declarades dins un `ClassroomPack` es mostren «📄 Revisió declarada al fitxer» (`declared-in-pack`).
 - **Glossari:** commutador **Llista / Targetes (Flashcards)** amb `Encara no la sé` i exportació **Anki `.tsv`** (UTF-8 BOM).
 - Els JSON/CSV de l’alumnat **no s’han de pujar a eines d’IA externes**.
 
@@ -108,6 +108,12 @@ No hi ha `.env.example` al repo (es documenta aquí; `.env*` és al `.gitignore`
 
 `src/lib/__tests__/normativeIntegrity.test.ts` vigila la terminologia LOGSE pura, les referències obligatòries i que no hi hagi cap cas dels dossiers restringits.
 
-**Versió:** v1.2.0 (2026-12-28) — propagació de la plantilla v1.2.0: circuit docent complet (`ClassroomPack`), Línia Vermella persistent, avaluació fiable, Pànic RGPD que preserva l'offline, CSV segur amb NIA i RIA 2026/1744.
+**Versió:** v1.3.0 (2026-12-29) — propagació de les correccions de la plantilla v1.3.2: Service Worker Cloudflare-safe (`/`), icones PNG, Pànic alumne/docent separat amb errors reals, CSV/Anki segurs, codis DNI/NIE/telèfon bloquejats, zod en llegir `localStorage`, `declared-in-pack`, `staleAfter` dinàmic, contrast AA i Playwright E2E al CI.
+
+### Qualitat i E2E
+
+- `npm test` → Vitest (19 fitxers · 207 tests).
+- `npm run test:e2e` → Playwright 3 tests (`tests/e2e/classroom.spec.ts`) amb `scripts/serve-dist.mjs` simulant `308 /index.html → /` de Cloudflare. En local, si cal, apunta `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` al binari de Chromium disponible.
+- CI: `npm ci` → `tsc -b` → `lint` → `test` → `build` → `npx playwright install --with-deps chromium` → `npm run test:e2e`.
 
 **Autor:** Josep Montañà Piqué

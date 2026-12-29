@@ -177,12 +177,13 @@ describe('circuit complet Docent ↔ Alumne', () => {
     expect(loaded.pack.reviewedCount).toBe(2);
     expect(loaded.pack.pendingCount).toBe(0);
     expect(loaded.pack.warnings).toEqual([]);
+    expect(loaded.pack.trapCases[0].provenance.verified?.by).toBe('declared:human:docent');
     expect(
       trustStatus(loaded.pack.trapCases[0].provenance, '2026-12-28')
-    ).toBe('human-reviewed');
+    ).toBe('declared-in-pack');
     expect(
       trustStatus(loaded.pack.aiAuditCases[0].provenance, '2026-12-28')
-    ).toBe('human-reviewed');
+    ).toBe('declared-in-pack');
 
     // Els casos s'integren a les llistes de les estacions 6 i 7
     const traps = mergeTrapCases(TRAP_CASES, [], loaded.pack.trapCases);
@@ -464,11 +465,12 @@ describe('Pànic RGPD i CSV segur', () => {
     const aliasToNiaMap: Record<string, string> = { A07: 'NIA-777' };
     const csv = buildAggregatedCsv([imported.payload], new Date('2026-12-01T10:10:00.000Z'), {
       niaByAlias: aliasToNiaMap,
+      includeNia: true,
     });
-    expect(csv).toContain('Codi;NIA;Curs;Intents;Errors;Reintents;Reflexio;Temps_mitja_s');
-    expect(csv).toContain("A07;NIA-777;C1;2;1;1;'=CMD;1,2");
-    expect(csv).toContain('Modul;Intents;Errors;Precisio_%;Temps_mitja_s');
-    expect(csv).toContain('audit-ai;2;1;50,0;1,2');
+    expect(csv).toContain('Codi;NIA;Curs;Etiquetes;Intents;Errors;Reintents;Reflexio;Temps_mitja_s');
+    expect(csv).toContain("A07;NIA-777;C1;;2;1;1;'=CMD;1,2");
+    expect(csv).toContain('Modul;Etiquetes;Intents;Errors;Precisio_%;Temps_mitja_s');
+    expect(csv).toContain('audit-ai;;2;1;50,0;1,2');
   });
 
   it('attemptStore del mòdul és accessible i buit per a un alumne nou', () => {

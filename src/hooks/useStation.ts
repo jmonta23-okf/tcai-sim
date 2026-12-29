@@ -16,6 +16,7 @@ import {
 } from '../lib/attemptStore';
 import { nowMs } from '../lib/clock';
 import { useAuthStore } from '../store/useAuthStore';
+import { simulatorConfig } from '../config/simulatorConfig';
 
 export interface RecordOptions {
   isError?: boolean;
@@ -98,6 +99,7 @@ export function useStation(moduleId: string): StationApi {
           : itemKeyOf(options, moduleId);
       const prevState = attemptStore.get(studentId, key);
       const isRetry = !isSystem && prevState !== undefined && prevState.attempts > 0;
+      const curriculumTags = simulatorConfig.modules.find((m) => m.id === moduleId)?.otTags ?? [];
 
       await db.actionLogs.add({
         studentId,
@@ -110,6 +112,7 @@ export function useStation(moduleId: string): StationApi {
         ...(options.isError !== undefined ? { isError: options.isError } : {}),
         ...(isRetry ? { isRetry: true } : {}),
         ...(options.details !== undefined ? { details: options.details } : {}),
+        ...(curriculumTags.length > 0 ? { curriculumTags } : {}),
       });
 
       if (action === 'red_line') {

@@ -21,7 +21,7 @@ describe('catàleg de Trap Cases', () => {
       expect(c.scenario.length).toBeGreaterThan(30);
       expect(c.references.length).toBeGreaterThanOrEqual(1);
       for (const ref of c.references) {
-        expect(ref.url.startsWith('https://')).toBe(true);
+        expect(ref.url?.startsWith('https://')).toBe(true);
       }
     }
   });

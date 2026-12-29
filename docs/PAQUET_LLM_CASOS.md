@@ -175,3 +175,6 @@ Tema del cas: [escriu aquí el tema que vols treballar].
 > Els casos personalitzats es desen **només al navegador** (localStorage): no surten a cap servidor.
 > Per esborrar-los: botó **«Esborra els casos personalitzats»** (docent) o **«Neteja el paquet
 > carregat»** (alumne).
+
+
+> **Nota de revisió (v1.3.0):** les revisions que arriben dins un `ClassroomPack` es mostren com a «📄 Revisió declarada al fitxer» (`declared-in-pack`); només el docent, des del seu navegador, atorga «✓ Validat docent» (`human:`). Els casos poden portar `sources` pròpies (`label`, `organism`, `citation`, `url` https) a més de `referenceIds`.

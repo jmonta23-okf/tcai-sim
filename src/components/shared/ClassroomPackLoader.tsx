@@ -53,7 +53,7 @@ export function ClassroomPackLoader() {
       setErrors([]);
       const total = res.pack.trapCases.length + res.pack.aiAuditCases.length;
       setMessage(
-        `Paquet «${res.pack.title}» carregat: ${total} casos (${res.pack.reviewedCount} validats pel docent, ${res.pack.pendingCount} pendents de revisió).${res.pack.warnings.length > 0 ? ` ${res.pack.warnings.join(' ')}` : ''}`
+        `Paquet «${res.pack.title}» carregat: ${total} casos (${res.pack.reviewedCount} amb revisió declarada, ${res.pack.pendingCount} pendents de revisió).${res.pack.warnings.length > 0 ? ` ${res.pack.warnings.join(' ')}` : ''}`
       );
     } catch {
       setErrors(['No s’ha pogut llegir el fitxer.']);
@@ -72,19 +72,19 @@ export function ClassroomPackLoader() {
     <div className="rounded-xl border border-slate-200 bg-white p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">
             Paquet de l’aula
           </h3>
-          <p className="mt-0.5 flex items-start gap-1.5 text-[11px] text-slate-500">
+          <p className="mt-0.5 flex items-start gap-1.5 text-xs text-slate-600">
             <Info size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
             <span>
-              Si el teu docent t’ha compartit un fitxer de casos (.json), carrega’l aquí: no cal cap
+              Si el teu docent ha compartit un fitxer de casos amb tu (.json), carrega’l aquí: no cal cap
               contrasenya. Els casos s’afegeixen a l’estació amb l’etiqueta del paquet.
             </span>
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex cursor-pointer items-center gap-1 rounded-md border border-slate-300 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50">
+          <label className="flex cursor-pointer items-center gap-1 rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50">
             <Upload size={12} aria-hidden="true" />
             Carregar paquet de l’aula (.json)
             <input
@@ -98,7 +98,7 @@ export function ClassroomPackLoader() {
             <button
               type="button"
               onClick={remove}
-              className="flex items-center gap-1 rounded-md border border-red-300 bg-red-50 px-2.5 py-1.5 text-[11px] font-bold text-red-700 hover:bg-red-100"
+              className="flex items-center gap-1 rounded-md border border-red-300 bg-red-50 px-2.5 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100"
             >
               <Trash2 size={12} aria-hidden="true" /> Neteja el paquet carregat
             </button>
@@ -106,13 +106,13 @@ export function ClassroomPackLoader() {
         </div>
       </div>
       {pack && (
-        <p className="mt-2 text-[11px] font-semibold text-slate-600" role="status">
+        <p className="mt-2 text-xs font-semibold text-slate-600" role="status">
           Paquet actiu: {pack.title} · {pack.trapCases.length + pack.aiAuditCases.length} casos
           {pack.cycleLabel ? ` · ${pack.cycleLabel}` : ''}
         </p>
       )}
       {errors.length > 0 && (
-        <div role="alert" className="mt-2 rounded-md bg-red-50 p-2 text-[11px] text-red-700">
+        <div role="alert" className="mt-2 rounded-md bg-red-50 p-2 text-xs text-red-700">
           <p className="font-bold">Paquet no vàlid:</p>
           <ul className="mt-1 list-disc space-y-0.5 pl-5">
             {errors.map((err) => (
@@ -122,7 +122,7 @@ export function ClassroomPackLoader() {
         </div>
       )}
       {message && (
-        <p className="mt-2 text-[11px] leading-relaxed text-slate-600" role="status">
+        <p className="mt-2 text-xs leading-relaxed text-slate-600" role="status">
           {message}
         </p>
       )}

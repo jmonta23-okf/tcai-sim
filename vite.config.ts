@@ -2,13 +2,15 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
+import { buildServiceWorkerSource } from './src/lib/swSource';
+import { STORAGE_PREFIX } from './src/config/simulatorConfig';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 // ─── Utilitats del Service Worker ───
 
 /** Prefix de les cachés i dels noms de fitxer generats per l'app. */
-const CACHE_PREFIX = 'tcai-sim-';
+const CACHE_PREFIX = `${STORAGE_PREFIX}-`;
 
 function listFiles(dir: string, base: string = dir): string[] {
   const files: string[] = [];
@@ -28,11 +30,12 @@ function listFiles(dir: string, base: string = dir): string[] {
  *
  * - Calcula un hash SHA-256 truncat (12 hex) de tots els fitxers de `dist/`
  *   i el fa servir com a nom de caché (`tcai-sim-<hash>`).
- * - Precacheja tots els fitxers reals del build (assets, index.html, manifest,
- *   icones…) perquè l'aplicació funcioni offline des del primer carregament.
+ * - Precacheja tots els fitxers reals del build (assets, manifest, icones…) i
+ *   `'/'` (mai `'/index.html'`, que Cloudflare redirigeix) perquè l'aplicació
+ *   funcioni offline des del primer carregament.
  *   Exclou `sw.js`, els `.map`, els fitxers ocults (`.`), `wrangler.json`,
  *   `.assetsignore` i `_headers` (artefactes de Cloudflare).
- * - Estratègies: navegació SPA network-first amb fallback a /index.html;
+ * - Estratègies: navegació SPA network-first amb fallback a '/';
  *   /assets/* cache-first; resta cache-first amb xarxa de reserva.
  * - `activate` esborra les cachés `tcai-sim-*` antigues; missatge
  *   SKIP_WAITING perquè la pàgina pugui activar la versió nova quan l'usuari
@@ -67,73 +70,17 @@ function tcaiSimServiceWorker(): Plugin {
         hash.update(readFileSync(join(outDir, f)));
       }
       const version = hash.digest('hex').slice(0, 12);
-      const precache = files.map((f) => `/${f}`);
+      // Cloudflare redirigeix /index.html → /: es precacheja '/' i mai '/index.html'.
+      const precache = files
+        .filter((f) => f !== 'index.html')
+        .map((f) => `/${f}`)
+        .concat(['/']);
 
-      const sw = `/* Generat per tcaiSimServiceWorker() a vite.config.ts — no editar a mà */
-const CACHE = '${CACHE_PREFIX}${version}';
-const PRECACHE = ${JSON.stringify(precache, null, 2)};
-
-self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)));
-});
-
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(
-          keys
-            .filter((k) => k.startsWith('${CACHE_PREFIX}') && k !== CACHE)
-            .map((k) => caches.delete(k))
-        )
-      )
-      .then(() => self.clients.claim())
-  );
-});
-
-self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
-});
-
-self.addEventListener('fetch', (event) => {
-  const req = event.request;
-  if (req.method !== 'GET') return;
-  const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
-
-  // Navegació SPA: network-first amb fallback a la còpia local de /index.html
-  if (req.mode === 'navigate') {
-    event.respondWith(
-      fetch(req).catch(() =>
-        caches.match('/index.html').then((hit) => hit || caches.match('/'))
-      )
-    );
-    return;
-  }
-
-  // Actius amb hash de /assets/*: cache-first
-  if (url.pathname.startsWith('/assets/')) {
-    event.respondWith(
-      caches.match(req).then(
-        (hit) =>
-          hit ||
-          fetch(req).then((res) => {
-            if (res && res.status === 200) {
-              const copy = res.clone();
-              caches.open(CACHE).then((cache) => cache.put(req, copy));
-            }
-            return res;
-          })
-      )
-    );
-    return;
-  }
-
-  // Resta (manifest, icones, etc.): cache-first amb xarxa de reserva
-  event.respondWith(caches.match(req).then((hit) => hit || fetch(req)));
-});
-`;
+      const sw = buildServiceWorkerSource({
+        cachePrefix: CACHE_PREFIX,
+        version,
+        precache,
+      });
 
       writeFileSync(join(outDir, 'sw.js'), sw);
       console.log(

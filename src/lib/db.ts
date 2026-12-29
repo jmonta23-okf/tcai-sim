@@ -18,7 +18,7 @@ export interface LogRow extends ActionLog {
 export interface AliasNiaRow {
   /** Àlies/codi d'alumne (clau primària). */
   alias: string;
-  /** Número intern d'àrea (NIA) — codi administratiu, mai DNI. */
+  /** Número d'Identificació de l'Alumne (NIA) — dada personal identificativa, mai DNI. */
   nia: string;
   /** Data ISO de l'última modificació. */
   updatedAt: string;

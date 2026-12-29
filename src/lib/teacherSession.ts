@@ -22,6 +22,12 @@ export function getTeacherPin(): string {
     : simulatorConfig.defaultTeacherPinFallback;
 }
 
+/** Cert si el PIN actiu és el valor d'exemple (VITE_TEACHER_PIN no definit). */
+export function teacherPinUsesFallback(): boolean {
+  const fromEnv = (import.meta.env as Record<string, string | undefined>).VITE_TEACHER_PIN;
+  return !fromEnv || fromEnv.trim().length === 0;
+}
+
 export function isTeacherSessionActive(): boolean {
   try {
     return globalThis.sessionStorage?.getItem(TEACHER_SESSION_KEY) === '1';

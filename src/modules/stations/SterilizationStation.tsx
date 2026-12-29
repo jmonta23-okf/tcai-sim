@@ -114,12 +114,12 @@ export default function SterilizationStation() {
         <h2 className="text-base font-bold text-slate-900">
           Estació 4 · Esterilització, desinfecció i Spaulding
         </h2>
-        <p className="mt-1 text-xs leading-relaxed text-slate-500">
+        <p className="mt-1 text-xs leading-relaxed text-slate-600">
           Classifica els instruments segons Spaulding (crític, semicrític, no crític), ordena la
           cadena d’esterilització i relaciona cada control amb el que valida.
         </p>
         {completed && (
-          <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white">
+          <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white">
             <CheckCircle size={12} aria-hidden="true" /> Estació superada
           </span>
         )}
@@ -148,7 +148,7 @@ export default function SterilizationStation() {
                           aria-pressed={active}
                           disabled={completed}
                           onClick={() => void classify(instrument.id, cls)}
-                          className={`rounded-md border px-2.5 py-1 text-[11px] font-bold ${
+                          className={`rounded-md border px-2.5 py-1 text-xs font-bold ${
                             active
                               ? 'border-blue-600 bg-blue-600 text-white'
                               : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
@@ -162,7 +162,7 @@ export default function SterilizationStation() {
                 </div>
                 {feedback[instrument.id] && (
                   <p
-                    className={`mt-1.5 text-[11px] leading-relaxed ${
+                    className={`mt-1.5 text-xs leading-relaxed ${
                       chosen === instrument.classification ? 'text-emerald-700' : 'text-red-700'
                     }`}
                   >
@@ -177,7 +177,7 @@ export default function SterilizationStation() {
 
       <div className="rounded-xl border border-slate-200 bg-white p-5">
         <h3 className="text-sm font-bold text-slate-800">4B · Cadena d’esterilització</h3>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-slate-600">
           Prem els passos en l’ordre correcte (de la neteja fins a l’emmagatzematge).
         </p>
         <div className="mt-3 flex flex-wrap gap-1.5">
@@ -191,14 +191,14 @@ export default function SterilizationStation() {
                 type="button"
                 disabled={completed || used}
                 onClick={() => void pickChainStep(stepId)}
-                className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-blue-50 disabled:opacity-40"
+                className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-blue-50 disabled:opacity-40"
               >
                 {step.label}
               </button>
             );
           })}
         </div>
-        <ol className="mt-3 space-y-1 text-[11px] text-slate-600">
+        <ol className="mt-3 space-y-1 text-xs text-slate-600">
           {chain.length === 0 ? (
             <li>—</li>
           ) : (
@@ -211,7 +211,7 @@ export default function SterilizationStation() {
         </ol>
         {chainResult && (
           <p
-            className={`mt-2 text-[11px] font-semibold ${
+            className={`mt-2 text-xs font-semibold ${
               chainResult.passed ? 'text-emerald-700' : 'text-red-700'
             }`}
           >
@@ -222,7 +222,7 @@ export default function SterilizationStation() {
           <button
             type="button"
             onClick={resetChain}
-            className="mt-2 text-[10px] font-bold text-slate-400 underline"
+            className="mt-2 text-xs font-bold text-slate-600 underline"
           >
             Esborra la seqüència
           </button>
@@ -233,7 +233,7 @@ export default function SterilizationStation() {
         <h3 className="text-sm font-bold text-slate-800">
           4C · Controls físics, químics i biològics
         </h3>
-        <p className="mt-1 text-xs text-slate-500">Què valida cada control?</p>
+        <p className="mt-1 text-xs text-slate-600">Què valida cada control?</p>
         <div className="mt-3 space-y-2">
           {CONTROLS.map((control) => (
             <label key={control.id} className="block text-xs font-semibold text-slate-700">
@@ -270,7 +270,7 @@ export default function SterilizationStation() {
           </button>
           {controlResult && (
             <p
-              className={`text-[11px] font-semibold ${
+              className={`text-xs font-semibold ${
                 controlResult.passed ? 'text-emerald-700' : 'text-red-700'
               }`}
             >

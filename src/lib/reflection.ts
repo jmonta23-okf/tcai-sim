@@ -9,7 +9,7 @@ export const REFLECTION_MAX_LENGTH = 1000;
 const KEY_PREFIX = `${STORAGE_PREFIX}:reflection:`;
 
 export function reflectionKey(studentId: string): string {
-  return `${KEY_PREFIX}${studentId}`;
+  return `${KEY_PREFIX}${studentId.trim().toUpperCase()}`;
 }
 
 function storageAvailable(): boolean {

@@ -48,8 +48,8 @@ const DEFAULT_DOC_TABS: readonly DocTab[] = [
         bullets: [
           'Entra amb un codi o àlies d’alumne (A01, A02…), mai amb el nom real ni el DNI.',
           'Fes les estacions: cada acció queda registrada localment (IndexedDB) com a evidència.',
-          'Obre el resum, escriu la reflexió metacognitiva i exporta el JSON anonimitzat.',
-          'El docent importa els JSON/CSV al panell docent, que valida amb zod i deduplica.',
+          'Obre el resum, escriu la reflexió metacognitiva i exporta el JSON pseudonimitzat (només codi/àlies).',
+          'El docent importa els JSON/CSV al panell docent, que valida amb zod, fusiona logs idèntics i avisa de col·lisions.',
         ],
       },
       {
@@ -68,8 +68,8 @@ const DEFAULT_DOC_TABS: readonly DocTab[] = [
       {
         heading: 'Privadesa de les dades',
         paragraphs: [
-          'Tot es guarda al navegador: la base de dades local (IndexedDB), el perfil d’alumne i la reflexió. L’exportació és anonimitzada per defecte i només conté el codi/àlies.',
-          'Si necessites esborrar-ho tot (ordinador compartit, fi de pràctica), fes servir el botó «Pànic RGPD»: demana escriure ESBORRAR i buida IndexedDB, localStorage, sessionStorage i les cachés del Service Worker.',
+          'Tot es guarda al navegador: la base de dades local (IndexedDB), el perfil d’alumne i la reflexió. L’exportació és pseudonimitzada per defecte i només conté el codi/àlies.',
+          'Si necessites esborrar dades, fes servir el botó «Pànic RGPD»: demana escriure ESBORRAR. Des de la vista d’alumne esborra només les teves dades (accions, reflexió, intents i perfil) sense tocar els casos del docent ni el paquet de l’aula; l’esborrat total del navegador és només per al docent, des del seu panell. La còpia offline de l’aplicació es conserva perquè puguis continuar treballant sense xarxa.',
         ],
       },
       {
@@ -194,7 +194,7 @@ function GlossaryStudy({ terms, allTerms, query }: GlossaryStudyProps) {
             type="button"
             aria-pressed={mode === 'list'}
             onClick={() => setMode('list')}
-            className={`px-2.5 py-1 text-[11px] font-bold ${
+            className={`px-2.5 py-1 text-xs font-bold ${
               mode === 'list' ? 'bg-blue-700 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
             }`}
           >
@@ -204,7 +204,7 @@ function GlossaryStudy({ terms, allTerms, query }: GlossaryStudyProps) {
             type="button"
             aria-pressed={mode === 'cards'}
             onClick={() => setMode('cards')}
-            className={`px-2.5 py-1 text-[11px] font-bold ${
+            className={`px-2.5 py-1 text-xs font-bold ${
               mode === 'cards' ? 'bg-blue-700 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
             }`}
           >
@@ -214,7 +214,7 @@ function GlossaryStudy({ terms, allTerms, query }: GlossaryStudyProps) {
         <button
           type="button"
           onClick={exportAnki}
-          className="rounded-md border border-slate-600 bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-slate-200 hover:bg-slate-700"
+          className="rounded-md border border-slate-600 bg-slate-800 px-2.5 py-1 text-xs font-bold text-slate-200 hover:bg-slate-700"
         >
           Exportar per a Anki (.tsv)
         </button>
@@ -230,7 +230,7 @@ function GlossaryStudy({ terms, allTerms, query }: GlossaryStudyProps) {
             <div key={term.ca} className="rounded-lg border border-slate-800 bg-slate-800/40 p-3">
               <dt className="text-sm font-semibold text-white">{term.ca}</dt>
               {(term.es || term.en) && (
-                <p className="text-[11px] text-slate-400">
+                <p className="text-xs text-slate-400">
                   {[term.es, term.en].filter(Boolean).join(' · ')}
                 </p>
               )}
@@ -250,7 +250,7 @@ function GlossaryStudy({ terms, allTerms, query }: GlossaryStudyProps) {
             >
               {flipped ? (
                 <>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
                     Definició
                   </span>
                   <span className="mt-2 text-sm leading-relaxed text-slate-200">
@@ -259,18 +259,18 @@ function GlossaryStudy({ terms, allTerms, query }: GlossaryStudyProps) {
                 </>
               ) : (
                 <>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
                     Terme
                   </span>
                   <span className="mt-2 text-lg font-bold text-white">{current.ca}</span>
-                  <span className="mt-2 text-[11px] text-slate-400">
+                  <span className="mt-2 text-xs text-slate-400">
                     Prem la targeta (o Espai/Enter) per girar-la
                   </span>
                 </>
               )}
             </button>
           )}
-          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
             <button
               type="button"
               onClick={goPrev}
@@ -411,7 +411,7 @@ export const DocumentationModal: FC<DocumentationModalProps> = ({
                 </label>
                 <div className="relative">
                   <Search
-                    className="pointer-events-none absolute left-3 top-1/2 w-4 h-4 -translate-y-1/2 text-slate-500"
+                    className="pointer-events-none absolute left-3 top-1/2 w-4 h-4 -translate-y-1/2 text-slate-400"
                     aria-hidden="true"
                   />
                   <input

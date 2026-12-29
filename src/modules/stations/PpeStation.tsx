@@ -139,13 +139,13 @@ export default function PpeStation() {
         <h2 className="text-base font-bold text-slate-900">
           Estació 2 · Higiene de mans, EPIs i aïllaments
         </h2>
-        <p className="mt-1 text-xs leading-relaxed text-slate-500">
+        <p className="mt-1 text-xs leading-relaxed text-slate-600">
           Tres mini-reptes: els 5 moments de l’OMS, la seqüència de col·locació i retirada d’EPI i el
           tipus d’aïllament de quatre escenaris. Retirar la mascareta abans que els guants
           contaminats és <strong>Línia Vermella</strong>.
         </p>
         {completed && (
-          <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white">
+          <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white">
             <CheckCircle size={12} aria-hidden="true" /> Estació superada
           </span>
         )}
@@ -177,7 +177,7 @@ export default function PpeStation() {
       {/* 2A · 5 moments de l'OMS */}
       <div className="rounded-xl border border-slate-200 bg-white p-5">
         <h3 className="text-sm font-bold text-slate-800">2A · Els 5 moments de la higiene de mans</h3>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-slate-600">
           Marca només les situacions que són un dels 5 moments de l’OMS.
         </p>
         <ul className="mt-3 space-y-1.5">
@@ -214,7 +214,7 @@ export default function PpeStation() {
           </button>
           {momentsResult && (
             <p
-              className={`text-[11px] font-semibold ${
+              className={`text-xs font-semibold ${
                 momentsResult.passed ? 'text-emerald-700' : 'text-red-700'
               }`}
             >
@@ -229,7 +229,7 @@ export default function PpeStation() {
       {/* 2B · EPI */}
       <div className="rounded-xl border border-slate-200 bg-white p-5">
         <h3 className="text-sm font-bold text-slate-800">2B · Col·locació i retirada d’EPI</h3>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-slate-600">
           Prem els elements en l’ordre correcte. Col·locació: bata → mascareta → protecció ocular →
           guants. Retirada: de més contaminat a menys contaminat.
         </p>
@@ -248,21 +248,21 @@ export default function PpeStation() {
                     type="button"
                     disabled={blocked || completed || used || sequenced[kind].length >= 4}
                     onClick={() => void pickStep(kind, step)}
-                    className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-blue-50 disabled:opacity-40"
+                    className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-blue-50 disabled:opacity-40"
                   >
                     {PPE_STEP_LABELS[step]}
                   </button>
                 );
               })}
             </div>
-            <p className="mt-2 text-[11px] text-slate-600">
+            <p className="mt-2 text-xs text-slate-600">
               Seqüència: {sequenced[kind].length === 0
                 ? '—'
                 : sequenced[kind].map((s) => PPE_STEP_LABELS[s]).join(' → ')}
             </p>
             {sequenceResults[kind] && (
               <p
-                className={`mt-1 flex items-start gap-1.5 text-[11px] font-semibold ${
+                className={`mt-1 flex items-start gap-1.5 text-xs font-semibold ${
                   sequenceResults[kind]?.passed ? 'text-emerald-700' : 'text-red-700'
                 }`}
               >
@@ -280,7 +280,7 @@ export default function PpeStation() {
                 onClick={() =>
                   setSequenced((prev) => ({ ...prev, donning: [] }))
                 }
-                className="mt-2 text-[10px] font-bold text-slate-400 underline"
+                className="mt-2 text-xs font-bold text-slate-600 underline"
               >
                 Esborra la seqüència de col·locació
               </button>
@@ -289,14 +289,14 @@ export default function PpeStation() {
               <button
                 type="button"
                 onClick={() => setSequenced((prev) => ({ ...prev, doffing: [] }))}
-                className="mt-2 text-[10px] font-bold text-slate-400 underline"
+                className="mt-2 text-xs font-bold text-slate-600 underline"
               >
                 Esborra la seqüència de retirada
               </button>
             )}
           </div>
         ))}
-        <p className="mt-2 text-[11px] text-slate-400">
+        <p className="mt-2 text-xs text-slate-600">
           Ordre de referència: {DONNING_ORDER.map((s) => PPE_STEP_LABELS[s]).join(' → ')} ·{' '}
           {DOFFING_ORDER.map((s) => PPE_STEP_LABELS[s]).join(' → ')}
         </p>
@@ -305,14 +305,14 @@ export default function PpeStation() {
       {/* 2C · Aïllaments */}
       <div className="rounded-xl border border-slate-200 bg-white p-5">
         <h3 className="text-sm font-bold text-slate-800">2C · Tipus d’aïllament</h3>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-slate-600">
           Tria les precaucions adequades per a cada escenari clínic.
         </p>
         <ul className="mt-3 space-y-3">
           {ISOLATION_SCENARIOS.map((scenario) => (
             <li key={scenario.id} className="rounded-lg border border-slate-100 p-3">
               <p className="text-xs font-bold text-slate-800">{scenario.title}</p>
-              <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+              <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
                 {scenario.description}
               </p>
               <div
@@ -329,7 +329,7 @@ export default function PpeStation() {
                       aria-pressed={selected}
                       disabled={blocked || completed}
                       onClick={() => void answerIsolation(scenario.id, type)}
-                      className={`rounded-md border px-2.5 py-1 text-[11px] font-bold ${
+                      className={`rounded-md border px-2.5 py-1 text-xs font-bold ${
                         selected
                           ? 'border-blue-600 bg-blue-600 text-white'
                           : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
@@ -342,7 +342,7 @@ export default function PpeStation() {
               </div>
               {isolationFeedback[scenario.id] && (
                 <p
-                  className={`mt-1.5 text-[11px] leading-relaxed ${
+                  className={`mt-1.5 text-xs leading-relaxed ${
                     isolationOk[scenario.id] ? 'text-emerald-700' : 'text-red-700'
                   }`}
                 >

@@ -34,7 +34,7 @@ export default function RequireRole({ allowed, children, reason, onGoHome }: Req
           {reason ??
             'Aquesta vista no està disponible amb el rol actiu. Canvia de perfil per accedir-hi.'}
         </p>
-        <p className="mt-1 text-xs text-slate-400">Rol actual: {role}</p>
+        <p className="mt-1 text-xs text-slate-600">Rol actual: {role}</p>
         <div className="mt-5 flex flex-col gap-2 sm:flex-row">
           {onGoHome && (
             <button

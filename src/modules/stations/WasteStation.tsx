@@ -59,12 +59,12 @@ export default function WasteStation() {
     <section className="space-y-4">
       <header className="rounded-xl border border-slate-200 bg-white p-5">
         <h2 className="text-base font-bold text-slate-900">Estació 1 · Residus sanitaris</h2>
-        <p className="mt-1 text-xs leading-relaxed text-slate-500">
+        <p className="mt-1 text-xs leading-relaxed text-slate-600">
           Classifica cada residu en el Grup I, II, III o IV segons el Decret 27/1999. Els punxants,
           tallants i citotòxics tenen <strong>Línia Vermella</strong>: si els llences a un grup
           incorrecte, l’estació queda suspesa.
         </p>
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold">
           <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-600">
             {Object.keys(assignments).length} / {WASTE_ITEMS.length} classificats
           </span>
@@ -106,7 +106,7 @@ export default function WasteStation() {
         {WASTE_GROUPS.map((g) => (
           <div key={g.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
             <p className="text-xs font-bold text-slate-700">{g.name}</p>
-            <p className="mt-0.5 text-[11px] leading-snug text-slate-500">{g.description}</p>
+            <p className="mt-0.5 text-xs leading-snug text-slate-600">{g.description}</p>
           </div>
         ))}
       </div>
@@ -122,7 +122,7 @@ export default function WasteStation() {
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <p className="text-sm font-semibold text-slate-800">
-                  <span className="mr-1 text-slate-400">{index + 1}.</span>
+                  <span className="mr-1 text-slate-600">{index + 1}.</span>
                   {item.name}
                 </p>
                 <div className="flex flex-wrap gap-1" role="group" aria-label={`Grup per a ${item.name}`}>
@@ -135,7 +135,7 @@ export default function WasteStation() {
                         aria-pressed={active}
                         disabled={blocked || completed}
                         onClick={() => void assign(item.id, g.id)}
-                        className={`rounded-md border px-2.5 py-1 text-[11px] font-bold transition-colors disabled:opacity-60 ${
+                        className={`rounded-md border px-2.5 py-1 text-xs font-bold transition-colors disabled:opacity-60 ${
                           active
                             ? 'border-blue-600 bg-blue-600 text-white'
                             : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
@@ -150,7 +150,7 @@ export default function WasteStation() {
 
               {feedback[item.id] && (
                 <p
-                  className={`mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed ${
+                  className={`mt-2 flex items-start gap-1.5 text-xs leading-relaxed ${
                     chosen === item.group ? 'text-emerald-700' : 'text-red-700'
                   }`}
                 >

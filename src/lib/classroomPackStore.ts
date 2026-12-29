@@ -4,9 +4,16 @@
  * docent: l'alumne no necessita PIN per carregar el paquet compartit.
  */
 
+import { z } from 'zod';
 import { STORAGE_PREFIX, simulatorConfig } from '../config/simulatorConfig';
 import type { AiAuditCase } from './aiAuditCases';
 import type { TrapCase } from './trapCases';
+import {
+  StoredAiAuditCaseSchema,
+  StoredTrapCaseSchema,
+  toAiAuditCase,
+  toTrapCase,
+} from './customCasesSchema';
 
 export interface StoredClassroomPack {
   packId: string;
@@ -28,24 +35,59 @@ function storageAvailable(): boolean {
   }
 }
 
+const StoredClassroomPackSchema = z.object({
+  packId: z.string().min(1).max(80),
+  title: z.string().min(3).max(140),
+  cycleLabel: z.string().max(120),
+  createdAt: z.string().max(40),
+  trapCases: z.array(z.unknown()).max(100),
+  aiAuditCases: z.array(z.unknown()).max(100),
+});
+
+function degradeNonDeclared<T extends { provenance: { verified?: { by: string } } }>(item: T): T {
+  if (item.provenance.verified && !item.provenance.verified.by.startsWith('declared:')) {
+    const rest = { ...item.provenance };
+    delete rest.verified;
+    item.provenance = rest;
+  }
+  return item;
+}
+
+/**
+ * Revalida el paquet llegit de `localStorage` amb zod cas a cas. Garanteix que
+ * cap `verified.by` no surti amb prefix `human:` (només `declared:` es conserva;
+ * qualsevol altra verificació es degrada a `unverified`).
+ */
+export function parseStoredClassroomPack(raw: unknown): StoredClassroomPack | null {
+  const header = StoredClassroomPackSchema.safeParse(raw);
+  if (!header.success) return null;
+  const trapCases: TrapCase[] = [];
+  for (const item of header.data.trapCases) {
+    const parsed = StoredTrapCaseSchema.safeParse(item);
+    if (parsed.success) trapCases.push(degradeNonDeclared(toTrapCase(parsed.data)));
+  }
+  const aiAuditCases: AiAuditCase[] = [];
+  for (const item of header.data.aiAuditCases) {
+    const parsed = StoredAiAuditCaseSchema.safeParse(item);
+    if (parsed.success) aiAuditCases.push(degradeNonDeclared(toAiAuditCase(parsed.data)));
+  }
+  if (trapCases.length + aiAuditCases.length === 0) return null;
+  return {
+    packId: header.data.packId,
+    title: header.data.title,
+    cycleLabel: header.data.cycleLabel,
+    createdAt: header.data.createdAt,
+    trapCases,
+    aiAuditCases,
+  };
+}
+
 export function readClassroomPack(): StoredClassroomPack | null {
   if (!storageAvailable()) return null;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-    const obj = parsed as Partial<StoredClassroomPack>;
-    if (typeof obj.title !== 'string') return null;
-    if (!Array.isArray(obj.trapCases) && !Array.isArray(obj.aiAuditCases)) return null;
-    return {
-      packId: typeof obj.packId === 'string' ? obj.packId : 'pack',
-      title: obj.title,
-      cycleLabel: typeof obj.cycleLabel === 'string' ? obj.cycleLabel : '',
-      createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : '',
-      trapCases: Array.isArray(obj.trapCases) ? obj.trapCases : [],
-      aiAuditCases: Array.isArray(obj.aiAuditCases) ? obj.aiAuditCases : [],
-    };
+    return parseStoredClassroomPack(JSON.parse(raw));
   } catch {
     return null;
   }

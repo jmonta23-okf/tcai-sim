@@ -25,7 +25,7 @@ terminologia LOGSE pura.
   referències i 4 Línies Vermelles (zero Tipp-Ex, via oral, `LV-T4`, `LV2`).
 - **Avaluació**: logs reals a Dexie, 6 insígnies (`badges.ts`), `StudentDebrief`, `TeacherDashboard`
   amb zod, dedupe, Recharts, mapa àlies↔NIA i CSV agregat.
-- **RGPD / OIA**: Pànic RGPD en 2 passos, exportació anonimitzada, reflexió, `LicenseFooter` amb
+- **RGPD / OIA**: Pànic RGPD en 2 passos, exportació pseudonimitzada, reflexió, `LicenseFooter` amb
   OIA-07, `NOTICE.md` amb OIA-04/OIA-05/OIA-07.
 - **Tests**: 12 fitxers (129 tests), incloent els 7 exigits (waste, ppeIsolation, vitalsBalance,
   sterilization, odontogram, trapCases, normativeIntegrity) + base.
@@ -134,3 +134,16 @@ perdre la identitat pròpia (LOGSE, 7 estacions, 12 + 8 casos) ni tocar els caso
 - `npm test` → 17 fitxers / 187 tests en verd.
 - `npm run build` → OK (`dist/` < 2 MB, `dist/sw.js` regenerat).
 - Versió **1.2.0** a `package.json`, `package-lock.json`, `simulatorConfig.ts` i aquest registre.
+
+
+---
+
+## Sessió · v1.3.0 — Propagació de la plantilla v1.3.2 i Playwright E2E
+
+- **SW + icones:** `src/lib/swSource.ts` (precache `'/'`, mai `'/index.html'`, reconstrucció de respostes redirigides), test `serviceWorker.test.ts`, icones PNG 192/512 (`any` i `maskable`) generades amb `scripts/generate-icons.py`, manifest i `index.html`.
+- **Privadesa:** `panicRgpd.ts` amb propagació real d'errors, Pànic d'alumne (cerca insensible a majúscules, esborra reflexió/intents/progrés d'auditoria, preserva casos/mapa/paquet/app-shell) i Pànic global només al panell docent; `PanicRgpdButton` amb `useDialogA11y` (focus trap i `Shift+Tab` des del contenidor); CSV/Anki segurs; codis estrictes; `reflectionKey` normalitzada; `TeacherDashboard` amb `sessionStorage`, `meanDurationMs(gradableLogs)`, avís de PIN, `DataSensitivityWarning` i desglossament per OT/crèdit.
+- **Governança:** `isValidIsoTimestamp` estricte, `courseEndIso()` dinàmic, `validateProvenance` amb prefixos/ordre/duplicats, `declared-in-pack`, `sources` pròpies, revalidació zod a `localStorage` (`parseStoredClassroomPack`, `customCasesStore`), enllaços només http(s), progrés persistent i «← Cas anterior» a les estacions 6 i 7, pack-only per a l'alumnat.
+- **AA i docs:** contrast AA, cap text < 12 px, ticks Recharts ≥ 12 px, LicenseFooter sense sigles internes, NOTICE amb RIA + Reglament (UE) 2026/1744 (totes les fites) i art. 13/32 TRLPI, Orientacions 2026 (CC BY 4.0), NIA correcte, català revisat.
+- **E2E:** `@playwright/test`, `scripts/serve-dist.mjs` (308 `/index.html` → `/`), `playwright.config.ts`, `vitest.config.ts` excloent `tests/e2e`, `tests/e2e/classroom.spec.ts` (primera visita, pseudonimització, circuit complet, LV persistent, xip `declared-in-pack`, F5 docent, CSV segur, Pànic offline) i pas nou al CI.
+
+Verificacions: `tsc -b` 0 · lint 0/0 · Vitest 19 fitxers / 207 tests · build OK (`dist/` 0,98 MB) · E2E 3/3.

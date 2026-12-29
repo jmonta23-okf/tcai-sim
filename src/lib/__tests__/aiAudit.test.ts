@@ -35,7 +35,7 @@ describe('catàleg d’«Audita la IA»', () => {
       }
       expect(c.references.length).toBeGreaterThanOrEqual(1);
       for (const ref of c.references) {
-        expect(ref.url.startsWith('https://')).toBe(true);
+        expect(ref.url?.startsWith('https://')).toBe(true);
       }
       expect(c.scenario.length).toBeGreaterThan(20);
       expect(c.explanation.length).toBeGreaterThan(20);

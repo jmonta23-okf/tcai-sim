@@ -26,26 +26,39 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { CheckCircle, Download, FileUp, Map as MapIcon, Trash2, Users } from 'lucide-react';
+import { CheckCircle, Download, FileUp, Map as MapIcon, Trash2, Undo2, Users } from 'lucide-react';
 import { simulatorConfig } from '../../config/simulatorConfig';
 import { db, type AliasNiaRow } from '../../lib/db';
 import {
   buildAggregatedCsv,
-  dedupePayloads,
+  csvCell,
+  mergePayloads,
   meanDurationMs,
   parseCsvLogs,
+  parseCsvRows,
   parseExportJson,
   type ExportPayloadV1,
 } from '../../lib/exportSchema';
+import { gradableLogs, summarizeAttempts } from '../../lib/analytics';
+import {
+  clearImportedPayloads,
+  readImportedPayloads,
+  writeImportedPayloads,
+} from '../../lib/teacherSessions';
 import { computeEvidence } from '../../lib/evidence';
 import { datedFilename, downloadText } from '../../lib/download';
 import { DataSensitivityWarning } from '../../components/rgpd/DataSensitivityWarning';
+import { PanicRgpdButton } from '../../components/rgpd/PanicRgpdButton';
+import { teacherPinUsesFallback } from '../../lib/teacherSession';
 import { TrustBadge } from '../../components/shared/TrustBadge';
+import { ReferenceList } from '../../components/shared/ReferenceList';
 import {
   addCustomCases,
   clearCustomCases,
   readCustomCases,
+  removeCustomCase,
   subscribeCustomCases,
+  unreviewCustomCase,
   type StoredCustomCases,
 } from '../../lib/customCasesStore';
 import { buildClassroomPack, parseCustomCasesJson } from '../../lib/customCasesSchema';
@@ -69,8 +82,9 @@ function formatPct(value: number | null): string {
 }
 
 export const TeacherDashboard: FC = () => {
-  const [payloads, setPayloads] = useState<ExportPayloadV1[]>([]);
+  const [rawPayloads, setRawPayloads] = useState<ExportPayloadV1[]>(() => readImportedPayloads());
   const [errors, setErrors] = useState<string[]>([]);
+  const [importWarnings, setImportWarnings] = useState<string[]>([]);
   const [confirmClear, setConfirmClear] = useState(false);
   const [aliasMap, setAliasMap] = useState<AliasNiaRow[]>([]);
   const [aliasInput, setAliasInput] = useState('');
@@ -83,6 +97,8 @@ export const TeacherDashboard: FC = () => {
   const [reviewer, setReviewer] = useState('');
   const [packTitle, setPackTitle] = useState(`${simulatorConfig.shortName} · paquet d’aula`);
   const [packReviewedOnly, setPackReviewedOnly] = useState(false);
+  const [includeNiaCsv, setIncludeNiaCsv] = useState(false);
+  const pinFallback = teacherPinUsesFallback();
 
   const loadAliasMap = useCallback(async () => {
     try {
@@ -115,12 +131,16 @@ export const TeacherDashboard: FC = () => {
     };
   }, []);
 
+  const merged = useMemo(() => mergePayloads(rawPayloads), [rawPayloads]);
+  const payloads = merged.payloads;
+  const collisions = merged.collisions;
   const allLogs = useMemo(() => payloads.flatMap((p) => p.logs), [payloads]);
   const evidence = useMemo(
     () => computeEvidence(allLogs, simulatorConfig.modules),
     [allLogs]
   );
-  const meanMs = useMemo(() => meanDurationMs(allLogs), [allLogs]);
+  // Només intents avaluables: els esdeveniments de sistema no contaminen el temps mitjà.
+  const meanMs = useMemo(() => meanDurationMs(gradableLogs(allLogs)), [allLogs]);
   const chartData = useMemo(
     () =>
       evidence.modules
@@ -132,6 +152,14 @@ export const TeacherDashboard: FC = () => {
     () => payloads.filter((p) => (p.reflection ?? '').trim().length > 0),
     [payloads]
   );
+  const tagStats = useMemo(() => {
+    const tags = [...new Set(allLogs.flatMap((l) => l.curriculumTags ?? []))].sort();
+    return tags.map((tag) => {
+      const tagLogs = allLogs.filter((l) => (l.curriculumTags ?? []).includes(tag));
+      const stats = summarizeAttempts(tagLogs);
+      return { tag, stats };
+    });
+  }, [allLogs]);
 
   const handleFiles = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
@@ -141,6 +169,7 @@ export const TeacherDashboard: FC = () => {
 
     const incoming: ExportPayloadV1[] = [];
     const newErrors: string[] = [];
+    const newWarnings: string[] = [];
 
     for (const file of files) {
       let text: string;
@@ -156,14 +185,23 @@ export const TeacherDashboard: FC = () => {
         else newErrors.push(`${file.name}: ${res.errors.join(' · ')}`);
       } else {
         const res = parseExportJson(text);
-        if (res.ok) incoming.push(res.payload);
-        else newErrors.push(`${file.name}: ${res.errors.join(' · ')}`);
+        if (res.ok) {
+          incoming.push(res.payload);
+          for (const w of res.warnings) newWarnings.push(`${file.name}: ${w}`);
+        } else {
+          newErrors.push(`${file.name}: ${res.errors.join(' · ')}`);
+        }
       }
     }
 
     setErrors(newErrors);
+    setImportWarnings(newWarnings);
     if (incoming.length > 0) {
-      setPayloads((prev) => dedupePayloads([...prev, ...incoming]));
+      setRawPayloads((prev) => {
+        const next = [...prev, ...incoming];
+        writeImportedPayloads(next);
+        return next;
+      });
     }
   };
 
@@ -173,13 +211,18 @@ export const TeacherDashboard: FC = () => {
     for (const row of aliasMap) niaByAlias[row.alias.trim().toUpperCase()] = row.nia;
     downloadText(
       datedFilename('resum_classe', 'csv'),
-      buildAggregatedCsv(payloads, new Date(), { niaByAlias }),
+      buildAggregatedCsv(
+        payloads,
+        new Date(),
+        includeNiaCsv ? { niaByAlias, includeNia: true } : {}
+      ),
       'text/csv;charset=utf-8'
     );
   };
 
   const clearView = () => {
-    setPayloads([]);
+    setRawPayloads([]);
+    clearImportedPayloads();
     setErrors([]);
     setConfirmClear(false);
   };
@@ -213,18 +256,14 @@ export const TeacherDashboard: FC = () => {
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
-    const text = (await file.text()).replace(/^\uFEFF/, '');
-    const rows = text
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter((l) => l.length > 0);
+    const text = await file.text();
+    const rows = parseCsvRows(text, ';');
 
     const entries: AliasNiaRow[] = [];
     rows.forEach((row, i) => {
-      if (i === 0 && /nia/i.test(row) && /alias/i.test(row)) return;
-      const [niaRaw, aliasRaw] = row.split(';');
-      const nia = (niaRaw ?? '').trim();
-      const alias = (aliasRaw ?? '').trim().toUpperCase();
+      if (i === 0 && /nia/i.test(row.join(' ')) && /alias/i.test(row.join(' '))) return;
+      const nia = (row[0] ?? '').trim();
+      const alias = (row[1] ?? '').trim().toUpperCase();
       if (nia.length > 0 && alias.length >= 2) {
         entries.push({ alias, nia, updatedAt: new Date().toISOString() });
       }
@@ -241,7 +280,11 @@ export const TeacherDashboard: FC = () => {
 
   const exportAliasMap = () => {
     if (aliasMap.length === 0) return;
-    const lines = ['NIA;ALIAS', ...aliasMap.map((r) => `${r.nia};${r.alias}`)];
+    // Totes les cel·les passen per csvCell (neutralitza fórmules CSV).
+    const lines = [
+      'NIA;ALIAS',
+      ...aliasMap.map((r) => `${csvCell(r.nia)};${csvCell(r.alias)}`),
+    ];
     downloadText(
       datedFilename('mapa_alias_nia', 'csv'),
       `\uFEFF${lines.join('\r\n')}\r\n`,
@@ -301,10 +344,22 @@ export const TeacherDashboard: FC = () => {
     setCustomMessage(`Cas «${caseId}» marcat com a validat docent.`);
   };
 
+  const unmarkReviewed = (caseId: string) => {
+    const next = unreviewCustomCase(caseId);
+    setCustomCases(next);
+    setCustomMessage(`Revisió retirada del cas «${caseId}»: torna a estar pendent de revisió docent.`);
+  };
+
+  const deleteCustomCase = (caseId: string) => {
+    const next = removeCustomCase(caseId);
+    setCustomCases(next);
+    setCustomMessage(`Cas «${caseId}» esborrat dels casos personalitzats locals.`);
+  };
+
   const exportClassroomPack = () => {
     const keep = (c: { provenance: Parameters<typeof isHumanReviewed>[0] }) =>
       !packReviewedOnly || isHumanReviewed(c.provenance);
-    const selected: StoredCustomCases = {
+    const selected = {
       trapCases: customCases.trapCases.filter(keep),
       aiAuditCases: customCases.aiAuditCases.filter(keep),
     };
@@ -331,31 +386,45 @@ export const TeacherDashboard: FC = () => {
     ).length;
     setCustomMessage(
       pending > 0
-        ? `Paquet exportat amb ${selectedCount} casos (${pending} pendents de revisió docent: al paquet hi constaran com a pendents).`
+        ? `Paquet exportat amb ${selectedCount} casos (${pending === 1 ? '1 cas pendent' : `${pending} casos pendents`} de revisió docent: al paquet hi constaran com a pendents).`
         : `Paquet exportat amb ${selectedCount} casos revisats.`
     );
   };
 
   return (
     <section className="space-y-4" data-teacher-dashboard>
+      {pinFallback && (
+        <div
+          role="alert"
+          className="rounded-xl border-2 border-amber-400 bg-amber-50 p-3 text-xs font-bold text-amber-900"
+        >
+          ⚠️ PIN d’exemple actiu ({simulatorConfig.defaultTeacherPinFallback}): configura{' '}
+          <code>VITE_TEACHER_PIN</code> abans d’usar-lo amb alumnat.
+        </div>
+      )}
+
       <div className="rounded-xl border border-slate-200 bg-white p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-lg font-extrabold tracking-tight text-slate-900">
               Panell de control docent
             </h2>
-            <p className="mt-0.5 text-xs font-medium text-slate-500">
+            <p className="mt-0.5 text-xs font-medium text-slate-600">
               {payloads.length > 0
                 ? `${payloads.length} alumnes · ${allLogs.length} accions`
                 : 'Importa els JSON/CSV de l’alumnat per veure les mètriques de classe'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <PanicRgpdButton
+              variant="global"
+              className="flex items-center gap-1 rounded border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100"
+            />
             {payloads.length > 0 && (
               <button
                 type="button"
                 onClick={handleExportCsv}
-                className="flex items-center gap-1 rounded border border-slate-300 px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
+                className="flex items-center gap-1 rounded border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
               >
                 <Download size={12} aria-hidden="true" />
                 Exporta el CSV agregat
@@ -365,14 +434,14 @@ export const TeacherDashboard: FC = () => {
               <button
                 type="button"
                 onClick={() => setConfirmClear(true)}
-                className="flex items-center gap-1 rounded border border-red-300 bg-red-50 px-3 py-1.5 text-[11px] font-bold text-red-700 hover:bg-red-100"
+                className="flex items-center gap-1 rounded border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100"
               >
                 <Trash2 size={12} aria-hidden="true" />
-                Buidar la vista
+                Netejar dades importades
               </button>
             )}
             {confirmClear && (
-              <span className="flex items-center gap-1 text-[11px] font-bold text-red-700">
+              <span className="flex items-center gap-1 text-xs font-bold text-red-700">
                 Segur?
                 <button
                   type="button"
@@ -394,8 +463,23 @@ export const TeacherDashboard: FC = () => {
         </div>
 
         <div className="mt-4">
-          <DataSensitivityWarning extra="Els fitxers importats es queden en memòria d’aquest navegador i no surten cap enlloc." />
+          <DataSensitivityWarning extra="Els fitxers importats es guarden a sessionStorage d’aquesta pestanya i no surten cap enlloc. En equips compartits, fes servir un perfil de navegador per alumne." />
         </div>
+
+        {payloads.length > 0 && (
+          <label className="mt-3 flex cursor-pointer items-start gap-2 rounded-md border border-slate-200 bg-slate-50 p-2 text-xs font-semibold text-slate-700">
+            <input
+              type="checkbox"
+              checked={includeNiaCsv}
+              onChange={(e) => setIncludeNiaCsv(e.target.checked)}
+              className="mt-0.5"
+            />
+            <span>
+              Incloure columna NIA del mapa local — <strong>dada personal identificativa</strong>{' '}
+              (per defecte el CSV surt sense NIA).
+            </span>
+          </label>
+        )}
 
         <label
           htmlFor="teacher-files"
@@ -414,11 +498,46 @@ export const TeacherDashboard: FC = () => {
         </label>
 
         {errors.length > 0 && (
-          <div role="alert" className="mt-3 rounded-md bg-red-50 p-3 text-[11px] text-red-700">
+          <div role="alert" className="mt-3 rounded-md bg-red-50 p-3 text-xs text-red-700">
             <p className="font-bold">Fitxers amb errors de validació:</p>
             <ul className="mt-1 list-disc space-y-0.5 pl-5">
               {errors.map((err) => (
                 <li key={err}>{err}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {importWarnings.length > 0 && (
+          <div
+            role="status"
+            className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900"
+          >
+            <p className="font-bold">Avisos en els codis d’alumne importats:</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5">
+              {importWarnings.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {collisions.length > 0 && (
+          <div
+            role="alert"
+            data-testid="collision-warning"
+            className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900"
+          >
+            <p className="font-bold">
+              Avís de col·lisió: s’han fusionat sessions del mateix codi (no s’ha descartat cap
+              fitxer).
+            </p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5">
+              {collisions.map((c) => (
+                <li key={c.studentId}>
+                  <span className="font-semibold">{c.studentId}</span>: {c.sources.length} fitxers
+                  d’origen ({c.sources.join(', ')}) · {c.addedLogs} logs afegits.
+                </li>
               ))}
             </ul>
           </div>
@@ -429,25 +548,25 @@ export const TeacherDashboard: FC = () => {
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <p className="flex items-center gap-1 text-[11px] uppercase tracking-wide text-slate-500">
+              <p className="flex items-center gap-1 text-xs uppercase tracking-wide text-slate-600">
                 <Users size={12} aria-hidden="true" /> Alumnes
               </p>
               <p className="mt-1 text-2xl font-extrabold text-slate-900">{payloads.length}</p>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">Accions</p>
+              <p className="text-xs uppercase tracking-wide text-slate-600">Accions</p>
               <p className="mt-1 text-2xl font-extrabold text-slate-900">
                 {evidence.totalActions}
               </p>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">Precisió</p>
+              <p className="text-xs uppercase tracking-wide text-slate-600">Precisió</p>
               <p className="mt-1 text-2xl font-extrabold text-emerald-700">
                 {formatPct(evidence.accuracyPct)}
               </p>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">Temps mitjà</p>
+              <p className="text-xs uppercase tracking-wide text-slate-600">Temps mitjà</p>
               <p className="mt-1 text-2xl font-extrabold text-slate-900">
                 {formatMeanDuration(meanMs)}
               </p>
@@ -455,18 +574,18 @@ export const TeacherDashboard: FC = () => {
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-white p-4">
-            <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">
+            <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-600">
               Accions per mòdul
             </h3>
             {chartData.length === 0 ? (
-              <p className="text-xs text-slate-500">No hi ha accions per representar.</p>
+              <p className="text-xs text-slate-600">No hi ha accions per representar.</p>
             ) : (
               <div className="h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={chartData} margin={{ top: 8, right: 8, bottom: 8, left: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                    <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
                     <Tooltip />
                     <Bar dataKey="accions" fill="#1d4ed8" radius={[4, 4, 0, 0]} />
                     <Bar dataKey="errors" fill="#dc2626" radius={[4, 4, 0, 0]} />
@@ -476,9 +595,33 @@ export const TeacherDashboard: FC = () => {
             )}
           </div>
 
-          {reflections.length > 0 && (
+          {tagStats.length > 0 && (
+        <div className="rounded-xl border border-slate-200 bg-white p-4" data-testid="tag-breakdown">
+          <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-600">
+            Desglossament per OT / crèdit
+          </h3>
+          <ul className="space-y-1.5 text-xs">
+            {tagStats.map(({ tag, stats }) => (
+              <li
+                key={tag}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-100 bg-slate-50 px-3 py-1.5"
+              >
+                <span className="font-bold text-slate-700">{tag}</span>
+                <span className="text-slate-600">
+                  {stats.gradedAttempts} intents · {stats.gradedErrors} errors ·{' '}
+                  {stats.gradedAttempts === 0
+                    ? '—'
+                    : `${(stats.accuracyPct ?? 0).toFixed(1).replace('.', ',')} %`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {reflections.length > 0 && (
             <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-600">
                 Reflexions lliurades ({reflections.length})
               </h3>
               <div className="space-y-2">
@@ -502,13 +645,13 @@ export const TeacherDashboard: FC = () => {
       )}
 
       <div className="rounded-xl border border-slate-200 bg-white p-5">
-        <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+        <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-600">
           <MapIcon size={13} aria-hidden="true" />
           Mapa opcional àlies↔NIA (només local del docent)
         </h3>
-        <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-          Serveix per relacionar el codi d’aula amb el número intern (NIA) sense desanonimitzar
-          els payloads. Es desa només en aquest navegador i no s’inclou mai a l’exportació de
+        <p className="mt-1 text-xs leading-relaxed text-slate-600">
+          Serveix per relacionar el codi d’aula amb el Número d’Identificació de l’Alumne (NIA) sense identificar l’alumne pel nom
+          als payloads. Es desa només en aquest navegador i no s’inclou mai a l’exportació de
           l’alumnat. <strong>No hi escriguis DNI ni cap dada identificativa en clar.</strong>
         </p>
 
@@ -517,7 +660,7 @@ export const TeacherDashboard: FC = () => {
             <div>
               <label
                 htmlFor="alias-input"
-                className="block text-[11px] font-semibold text-slate-600"
+                className="block text-xs font-semibold text-slate-600"
               >
                 Àlies
               </label>
@@ -532,7 +675,7 @@ export const TeacherDashboard: FC = () => {
               />
             </div>
             <div>
-              <label htmlFor="nia-input" className="block text-[11px] font-semibold text-slate-600">
+              <label htmlFor="nia-input" className="block text-xs font-semibold text-slate-600">
                 NIA
               </label>
               <input
@@ -576,7 +719,7 @@ export const TeacherDashboard: FC = () => {
         </div>
 
         {aliasError && (
-          <p role="alert" className="mt-2 text-[11px] font-semibold text-red-700">
+          <p role="alert" className="mt-2 text-xs font-semibold text-red-700">
             {aliasError}
           </p>
         )}
@@ -584,7 +727,7 @@ export const TeacherDashboard: FC = () => {
         {aliasMap.length > 0 && (
           <div className="mt-3 overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-500">
+              <thead className="bg-slate-50 text-slate-600">
                 <tr>
                   <th scope="col" className="px-2 py-1.5 font-semibold">
                     Àlies
@@ -607,7 +750,7 @@ export const TeacherDashboard: FC = () => {
                         type="button"
                         onClick={() => removeAliasEntry(row.alias)}
                         aria-label={`Esborrar el mapa de ${row.alias}`}
-                        className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                        className="rounded p-1 text-slate-600 hover:bg-red-50 hover:text-red-600"
                       >
                         <Trash2 size={12} aria-hidden="true" />
                       </button>
@@ -621,14 +764,14 @@ export const TeacherDashboard: FC = () => {
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-white p-5">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">
           Casos personalitzats (només locals)
         </h3>
-        <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+        <p className="mt-1 text-xs leading-relaxed text-slate-600">
           Importa un fitxer .json o enganxa el JSON generat amb el{' '}
-          <code>docs/PAQUET_LLM_CASOS.md</code>. Els casos (Trap Cases i «Audita la IA») es desen
-          només en aquest navegador i queden marcats com a <strong>pendents de revisió docent</strong>{' '}
-          fins que els revises amb «He revisat aquest cas».
+          <code>docs/PAQUET_LLM_CASOS.md</code>. Els casos (Trap Cases i «Audita la IA») es desen només en aquest navegador i
+          arriben com a <strong>pendents de revisió docent</strong> fins que el docent clica
+          <strong>«He revisat aquest cas»</strong> després de revisar-ne el detall complet.
         </p>
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -653,7 +796,7 @@ export const TeacherDashboard: FC = () => {
           )}
         </div>
 
-        <label htmlFor="custom-json" className="mt-3 block text-[11px] font-semibold text-slate-600">
+        <label htmlFor="custom-json" className="mt-3 block text-xs font-semibold text-slate-600">
           O enganxa el JSON aquí
         </label>
         <textarea
@@ -662,7 +805,7 @@ export const TeacherDashboard: FC = () => {
           onChange={(e) => setCustomInput(e.target.value)}
           rows={4}
           placeholder='{ "cases": [ { "kind": "ai-audit", … } ] }'
-          className="mt-1 w-full rounded-md border border-slate-300 p-2 font-mono text-[11px] focus:border-blue-600 focus:outline-none"
+          className="mt-1 w-full rounded-md border border-slate-300 p-2 font-mono text-xs focus:border-blue-600 focus:outline-none"
         />
         <div className="mt-2">
           <button
@@ -676,7 +819,7 @@ export const TeacherDashboard: FC = () => {
         </div>
 
         {customErrors.length > 0 && (
-          <div role="alert" className="mt-2 rounded-md bg-red-50 p-3 text-[11px] text-red-700">
+          <div role="alert" className="mt-2 rounded-md bg-red-50 p-3 text-xs text-red-700">
             <p className="font-bold">JSON no vàlid:</p>
             <ul className="mt-1 list-disc space-y-0.5 pl-5">
               {customErrors.map((err) => (
@@ -686,7 +829,7 @@ export const TeacherDashboard: FC = () => {
           </div>
         )}
         {customMessage && (
-          <p role="status" className="mt-2 text-[11px] font-semibold text-emerald-700">
+          <p role="status" className="mt-2 text-xs font-semibold text-emerald-700">
             {customMessage}
           </p>
         )}
@@ -694,32 +837,101 @@ export const TeacherDashboard: FC = () => {
         {customCount > 0 && (
           <ul className="mt-3 space-y-1.5">
             {[
-              ...customCases.trapCases.map((c) => ({ kind: 'Trap Cases · Crèdit ' + c.credit, ...c })),
-              ...customCases.aiAuditCases.map((c) => ({ kind: 'Audita la IA · Crèdit ' + c.credit, ...c })),
-            ].map((c) => (
+              ...customCases.trapCases.map((c) => ({ kindLabel: `Trap Cases · Crèdit ${c.credit}`, case: c })),
+              ...customCases.aiAuditCases.map((c) => ({ kindLabel: `Audita la IA · Crèdit ${c.credit}`, case: c })),
+            ].map(({ kindLabel, case: c }) => (
               <li
                 key={`custom-${c.id}`}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-100 bg-slate-50 px-3 py-2 text-xs"
+                className="rounded-md border border-slate-100 bg-slate-50 px-3 py-2 text-xs"
               >
-                <span>
-                  <span className="font-semibold text-slate-800">{c.title}</span>{' '}
-                  <span className="text-[10px] text-slate-400">
-                    · {c.kind} · {c.id}
-                  </span>
-                </span>
-                <span className="flex flex-wrap items-center gap-1.5">
-                  <TrustBadge provenance={c.provenance} todayIso={TODAY_ISO} />
-                  {!isHumanReviewed(c.provenance) && (
-                    <button
-                      type="button"
-                      onClick={() => markReviewed(c.id)}
-                      className="flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-800 hover:bg-emerald-100"
-                    >
-                      <CheckCircle size={11} aria-hidden="true" />
-                      He revisat aquest cas
-                    </button>
-                  )}
-                </span>
+                <details className="group">
+                  <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2">
+                    <span>
+                      <span className="font-semibold text-slate-800">{c.title}</span>{' '}
+                      <span className="text-xs text-slate-600">· {kindLabel} · {c.id}</span>
+                    </span>
+                    <TrustBadge provenance={c.provenance} todayIso={TODAY_ISO} />
+                  </summary>
+                  <div className="mt-2 space-y-2 border-t border-slate-200 pt-2 text-xs leading-relaxed text-slate-600">
+                    <p>
+                      <strong className="text-slate-700">Escenari:</strong> {c.scenario}
+                    </p>
+                    {'options' in c ? (
+                      <ul className="space-y-1.5">
+                        {c.options.map((opt, i) => (
+                          <li
+                            key={opt}
+                            className={`rounded border p-1.5 ${
+                              i === c.correctIndex
+                                ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                                : 'border-slate-200 bg-white'
+                            }`}
+                          >
+                            <p className="font-semibold">
+                              {i === c.correctIndex ? '✓ Correcta' : `Opció ${i + 1}`}
+                              {c.isRedLine ? ' · Línia Vermella' : ''}: {opt}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <ul className="space-y-1.5">
+                        {c.statements.map((st) => (
+                          <li
+                            key={st.id}
+                            className={`rounded border p-1.5 ${
+                              st.isFalse
+                                ? 'border-red-200 bg-red-50 text-red-900'
+                                : 'border-slate-200 bg-white'
+                            }`}
+                          >
+                            <p className="font-semibold">
+                              {st.isFalse ? '✗ Falsa' : '✓ Certa'}
+                              {st.critical ? ' · error crític' : ''}: {st.text}
+                            </p>
+                            <p className="mt-0.5 text-slate-600">{st.explanation}</p>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <p>
+                      <strong className="text-slate-700">Explicació:</strong> {c.explanation}
+                    </p>
+                    <div>
+                      <ReferenceList references={c.references} title="Fonts del cas" />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {!isHumanReviewed(c.provenance) && (
+                        <button
+                          type="button"
+                          onClick={() => markReviewed(c.id)}
+                          className="flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                        >
+                          <CheckCircle size={11} aria-hidden="true" />
+                          He revisat aquest cas
+                        </button>
+                      )}
+                      {isHumanReviewed(c.provenance) && (
+                        <button
+                          type="button"
+                          onClick={() => unmarkReviewed(c.id)}
+                          className="flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-xs font-bold text-amber-800 hover:bg-amber-100"
+                        >
+                          <Undo2 size={11} aria-hidden="true" />
+                          Retirar revisió
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => deleteCustomCase(c.id)}
+                        className="flex items-center gap-1 rounded-md border border-red-300 bg-red-50 px-2 py-1 text-xs font-bold text-red-700 hover:bg-red-100"
+                      >
+                        <Trash2 size={11} aria-hidden="true" />
+                        Esborrar cas
+                      </button>
+                    </div>
+                  </div>
+                </details>
               </li>
             ))}
           </ul>
@@ -727,15 +939,15 @@ export const TeacherDashboard: FC = () => {
 
         {customCount > 0 && (
           <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3">
-            <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
               Circuit Docent → Alumne · Paquet d’aula
             </h4>
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+            <p className="mt-1 text-xs leading-relaxed text-slate-600">
               1) Marca com a revisats els casos que vulguis publicar · 2) Exporta el paquet · 3)
               L’alumnat el carrega des de la pantalla d’activitats (sense PIN docent).
             </p>
             <div className="mt-2 flex flex-wrap items-end gap-2">
-              <label className="text-[11px] font-semibold text-slate-600">
+              <label className="text-xs font-semibold text-slate-600">
                 Identificador o inicials del revisor (opcional)
                 <input
                   value={reviewer}
@@ -745,7 +957,7 @@ export const TeacherDashboard: FC = () => {
                   className="mt-0.5 block w-40 rounded-md border border-slate-300 px-2 py-1 text-xs focus:border-blue-600 focus:outline-none"
                 />
               </label>
-              <label className="text-[11px] font-semibold text-slate-600">
+              <label className="text-xs font-semibold text-slate-600">
                 Títol del paquet
                 <input
                   value={packTitle}
@@ -756,7 +968,7 @@ export const TeacherDashboard: FC = () => {
               </label>
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+              <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-slate-600">
                 <input
                   type="checkbox"
                   checked={packReviewedOnly}
@@ -773,8 +985,8 @@ export const TeacherDashboard: FC = () => {
                 Exportar paquet d’aula (.json)
               </button>
               {pendingCount > 0 && !packReviewedOnly && (
-                <span className="text-[11px] font-semibold text-amber-700" role="status">
-                  Avís: {pendingCount} cas(os) pendent(s) de revisió docent dins el paquet.
+                <span className="text-xs font-semibold text-amber-700" role="status">
+                  Avís: {pendingCount === 1 ? '1 cas pendent' : `${pendingCount} casos pendents`} de revisió docent dins el paquet.
                 </span>
               )}
             </div>

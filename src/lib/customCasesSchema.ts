@@ -17,7 +17,7 @@ import {
 } from './aiAuditCases';
 import {
   IMPORT_PENDING_BY,
-  STALE_AFTER_COURSE_2026_27,
+  courseEndIso,
   importPendingProvenance,
   isValidIsoTimestamp,
   type OkfProvenance,
@@ -28,7 +28,30 @@ const CATEGORY_IDS = AI_ERROR_CATEGORIES.map((c) => c.id) as [AiErrorCategory, .
 
 const ReferenceIdsSchema = z.array(z.string().min(2).max(60)).min(1).max(6);
 
-const CustomTrapCaseInputSchema = z.object({
+/** Font pròpia aportada pel docent dins d'un cas importat. */
+const CustomSourceSchema = z.object({
+  label: z.string().min(2).max(120),
+  organism: z.string().min(2).max(120),
+  citation: z.string().min(2).max(240),
+  url: z
+    .string()
+    .max(300)
+    .refine(
+      (u) => {
+        try {
+          const parsed = new URL(u);
+          return parsed.protocol === 'https:' && parsed.hostname.length > 0;
+        } catch {
+          return false;
+        }
+      },
+      { message: 'La URL ha de ser https:// vàlida amb nom d’amfitrió' }
+    )
+    .optional(),
+});
+
+const CustomTrapCaseInputSchema = z
+  .object({
   kind: z.literal('trap-case'),
   id: z.string().min(3).max(60).regex(/^[a-z0-9-]+$/),
   title: z.string().min(5).max(140),
@@ -43,8 +66,12 @@ const CustomTrapCaseInputSchema = z.object({
   ]),
   correctIndex: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   explanation: z.string().min(20).max(900),
-  referenceIds: ReferenceIdsSchema,
-});
+  referenceIds: ReferenceIdsSchema.optional(),
+  sources: z.array(CustomSourceSchema).min(1).max(6).optional(),
+  })
+  .refine((c) => (c.referenceIds?.length ?? 0) + (c.sources?.length ?? 0) >= 1, {
+    message: 'Cal almenys una referència (`referenceIds`) o una font pròpia (`sources`).',
+  });
 
 const CustomAiStatementSchema = z.object({
   text: z.string().min(5).max(500),
@@ -63,7 +90,8 @@ const CustomAiAuditInputSchema = z
     category: z.enum(CATEGORY_IDS),
     statements: z.array(CustomAiStatementSchema).length(4),
     explanation: z.string().min(20).max(900),
-    referenceIds: ReferenceIdsSchema,
+    referenceIds: ReferenceIdsSchema.optional(),
+    sources: z.array(CustomSourceSchema).min(1).max(6).optional(),
   })
   .refine(
     (c) => {
@@ -71,7 +99,10 @@ const CustomAiAuditInputSchema = z
       return falseCount >= 1 && falseCount <= 2;
     },
     { message: 'Cal que hi hagi 1 o 2 afirmacions falses entre les 4.' }
-  );
+  )
+  .refine((c) => (c.referenceIds?.length ?? 0) + (c.sources?.length ?? 0) >= 1, {
+    message: 'Cal almenys una referència (`referenceIds`) o una font pròpia (`sources`).',
+  });
 
 export const CustomCasesFileSchema = z.object({
   okf_version: z.string().optional(),
@@ -92,13 +123,25 @@ const issueToText = (issue: { path: ReadonlyArray<PropertyKey>; message: string 
   return `${camp}: ${issue.message}`;
 };
 
-function resolveReferences(ids: readonly string[]): {
+function resolveReferences(
+  ids: readonly string[] = [],
+  sources: readonly { label: string; organism: string; citation: string; url?: string }[] = [],
+  caseId = 'cas'
+): {
   references: OfficialReference[];
   missing: string[];
 } {
   const references = getReferences(ids);
   const missing = ids.filter((id) => !references.some((r) => r.id === id));
-  return { references, missing };
+  const ownRefs: OfficialReference[] = sources.map((src, i) => ({
+    id: `own-${caseId}-${i + 1}`,
+    title: src.label,
+    publisher: src.organism,
+    year: '',
+    ...(src.url ? { url: src.url } : {}),
+    note: src.citation,
+  }));
+  return { references: [...references, ...ownRefs], missing };
 }
 
 function buildProvenance(references: readonly OfficialReference[], todayIso: string): OkfProvenance {
@@ -126,15 +169,25 @@ export function isValidHumanReview(review: unknown): review is HumanReview {
   );
 }
 
-function reviewedProvenance(
+/**
+ * Procedència d'un cas que viatja dins un `ClassroomPack` amb una revisió
+ * humana declarada: es marca com a `declared:` (estat 'declared-in-pack',
+ * «📄 Revisió declarada al fitxer»), NO com a `human:` local. Només el propi
+ * docent, des del seu navegador, pot atorgar `human:` («✓ Validat docent»).
+ */
+function declaredProvenance(
   references: readonly OfficialReference[],
   review: HumanReview
 ): OkfProvenance {
   const at = review.at.slice(0, 10);
   return {
     generated: { by: IMPORT_PENDING_BY, at },
-    verified: { by: review.by, at, scope: 'revisió docent (paquet d’aula)' },
-    staleAfter: STALE_AFTER_COURSE_2026_27,
+    verified: {
+      by: `declared:${review.by}`,
+      at,
+      scope: 'revisió declarada al paquet d’aula (no verificada localment)',
+    },
+    staleAfter: courseEndIso(at),
     sources: [...references],
   };
 }
@@ -157,7 +210,7 @@ function buildTrapCase(
     explanation: input.explanation,
     references: [...references],
     provenance: review
-      ? reviewedProvenance(references, review)
+      ? declaredProvenance(references, review)
       : buildProvenance(references, todayIso),
   };
 }
@@ -184,7 +237,7 @@ function buildAiAuditCase(
     explanation: input.explanation,
     references: [...references],
     provenance: review
-      ? reviewedProvenance(references, review)
+      ? declaredProvenance(references, review)
       : buildProvenance(references, todayIso),
   };
 }
@@ -260,7 +313,11 @@ export function parseCustomCasesJson(
     }
     seen.add(item.id);
 
-    const { references, missing } = resolveReferences(item.referenceIds);
+    const { references, missing } = resolveReferences(
+      item.referenceIds ?? [],
+      item.sources ?? [],
+      item.id
+    );
     if (missing.length > 0) {
       errors.push(
         `id «${item.id}»: referència desconeguda (${missing.join(', ')}). Consulta els ids vàlids al PAQUET_LLM_CASOS.md.`
@@ -330,7 +387,16 @@ function toPackCase(c: TrapCase | AiAuditCase & { kind?: string }): ClassroomPac
     c.provenance.verified?.by.startsWith('human:') === true
       ? { by: c.provenance.verified.by, at: c.provenance.verified.at }
       : undefined;
-  const referenceIds = c.references.map((r) => r.id);
+  const configRefs = c.references.filter((r) => !r.id.startsWith('own-'));
+  const ownSources = c.references
+    .filter((r) => r.id.startsWith('own-'))
+    .map((r) => ({
+      label: r.title,
+      organism: r.publisher,
+      citation: r.note ?? r.title,
+      ...(r.url ? { url: r.url } : {}),
+    }));
+  const referenceIds = configRefs.map((r) => r.id);
 
   if ('options' in c) {
     const trap = c as TrapCase;
@@ -345,7 +411,8 @@ function toPackCase(c: TrapCase | AiAuditCase & { kind?: string }): ClassroomPac
       options: trap.options,
       correctIndex: trap.correctIndex,
       explanation: trap.explanation,
-      referenceIds,
+      ...(referenceIds.length > 0 ? { referenceIds } : {}),
+      ...(ownSources.length > 0 ? { sources: ownSources } : {}),
       ...(review ? { review } : {}),
     };
   }
@@ -365,7 +432,8 @@ function toPackCase(c: TrapCase | AiAuditCase & { kind?: string }): ClassroomPac
       explanation: st.explanation,
     })),
     explanation: ai.explanation,
-    referenceIds,
+    ...(referenceIds.length > 0 ? { referenceIds } : {}),
+    ...(ownSources.length > 0 ? { sources: ownSources } : {}),
     ...(review ? { review } : {}),
   };
 }
@@ -501,7 +569,11 @@ export function parseClassroomPackJson(
     }
     seen.add(item.id);
 
-    const { references, missing } = resolveReferences(item.referenceIds);
+    const { references, missing } = resolveReferences(
+      item.referenceIds ?? [],
+      item.sources ?? [],
+      item.id
+    );
     if (missing.length > 0) {
       errors.push(`id «${item.id}»: referència desconeguda (${missing.join(', ')}).`);
       return;
@@ -527,7 +599,7 @@ export function parseClassroomPackJson(
   if (errors.length > 0) return { ok: false, errors };
   if (pendingCount > 0) {
     warnings.push(
-      `El paquet inclou ${pendingCount} cas(es) pendent(s) de revisió docent: es mostraran com a pendents fins que el docent els validi.`
+      `El paquet inclou ${pendingCount === 1 ? '1 cas pendent' : `${pendingCount} casos pendents`} de revisió docent: es mostraran com a pendents fins que el docent els validi.`
     );
   }
   return {
@@ -543,5 +615,126 @@ export function parseClassroomPackJson(
       pendingCount,
       warnings,
     },
+  };
+}
+
+
+// ─── Esquemes dels casos JA PARSES desats a localStorage ──────────────────────
+
+const StoredReferenceSchema = z.object({
+  id: z.string().min(1).max(80),
+  title: z.string().min(1).max(400),
+  publisher: z.string().max(200),
+  year: z.string().max(20),
+  url: z.string().max(300).optional(),
+  note: z.string().max(600).optional(),
+});
+
+const StoredProvenanceSchema = z.object({
+  generated: z.object({ by: z.string().min(1).max(120), at: z.string().min(1).max(40) }),
+  verified: z
+    .object({
+      by: z.string().min(1).max(160),
+      at: z.string().min(1).max(40),
+      scope: z.string().min(1).max(300),
+    })
+    .optional(),
+  staleAfter: z.string().min(1).max(40),
+  sources: z.array(StoredReferenceSchema),
+});
+
+const StoredStatementSchema = z.object({
+  id: z.string().min(1).max(100),
+  text: z.string().min(5).max(500),
+  isFalse: z.boolean(),
+  critical: z.boolean().optional(),
+  explanation: z.string().min(10).max(600),
+});
+
+/** Valida un `TrapCase` ja construït llegit de `localStorage`. */
+export const StoredTrapCaseSchema = z.object({
+  id: z.string().min(3).max(60),
+  title: z.string().min(1).max(200),
+  credit: z.string().min(1).max(20),
+  isRedLine: z.boolean().optional(),
+  lvTag: z.string().max(20).optional(),
+  scenario: z.string().min(10).max(900),
+  options: z.tuple([z.string().max(400), z.string().max(400), z.string().max(400)]),
+  correctIndex: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+  explanation: z.string().min(10).max(900),
+  references: z.array(StoredReferenceSchema),
+  provenance: StoredProvenanceSchema,
+});
+
+/** Valida un `AiAuditCase` ja construït llegit de `localStorage`. */
+export const StoredAiAuditCaseSchema = z.object({
+  id: z.string().min(3).max(60),
+  title: z.string().min(1).max(200),
+  credit: z.string().min(1).max(20),
+  scenario: z.string().min(10).max(900),
+  category: z.enum(CATEGORY_IDS),
+  statements: z.array(StoredStatementSchema).length(4),
+  explanation: z.string().min(10).max(900),
+  references: z.array(StoredReferenceSchema),
+  provenance: StoredProvenanceSchema,
+});
+
+function toReferences(
+  refs: z.infer<typeof StoredReferenceSchema>[]
+): OfficialReference[] {
+  return refs.map((r) => ({
+    id: r.id,
+    title: r.title,
+    publisher: r.publisher,
+    year: r.year,
+    ...(r.url ? { url: r.url } : {}),
+    ...(r.note ? { note: r.note } : {}),
+  }));
+}
+
+function toProvenance(data: z.infer<typeof StoredProvenanceSchema>): OkfProvenance {
+  return {
+    generated: data.generated,
+    ...(data.verified ? { verified: data.verified } : {}),
+    staleAfter: data.staleAfter,
+    sources: toReferences(data.sources),
+  };
+}
+
+/** Converteix un cas de trap validat per zod al tipus intern `TrapCase`. */
+export function toTrapCase(data: z.infer<typeof StoredTrapCaseSchema>): TrapCase {
+  return {
+    id: data.id,
+    title: data.title,
+    credit: data.credit,
+    isRedLine: data.isRedLine ?? false,
+    ...(data.lvTag ? { lvTag: data.lvTag } : {}),
+    scenario: data.scenario,
+    options: data.options,
+    correctIndex: data.correctIndex,
+    explanation: data.explanation,
+    references: toReferences(data.references),
+    provenance: toProvenance(data.provenance),
+  };
+}
+
+/** Converteix un cas d'auditoria validat per zod al tipus intern `AiAuditCase`. */
+export function toAiAuditCase(data: z.infer<typeof StoredAiAuditCaseSchema>): AiAuditCase {
+  return {
+    id: data.id,
+    title: data.title,
+    credit: data.credit,
+    scenario: data.scenario,
+    category: data.category,
+    statements: data.statements.map((st) => ({
+      id: st.id,
+      text: st.text,
+      isFalse: st.isFalse,
+      ...(st.critical ? { critical: true } : {}),
+      explanation: st.explanation,
+    })),
+    explanation: data.explanation,
+    references: toReferences(data.references),
+    provenance: toProvenance(data.provenance),
   };
 }

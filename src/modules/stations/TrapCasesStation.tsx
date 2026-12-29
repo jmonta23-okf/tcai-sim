@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle, Clock, ShieldAlert, XCircle } from 'lucide-react';
 import { useStation } from '../../hooks/useStation';
+import { STORAGE_PREFIX, simulatorConfig } from '../../config/simulatorConfig';
 import { ClassroomPackLoader } from '../../components/shared/ClassroomPackLoader';
 import { ReferenceList } from '../../components/shared/ReferenceList';
 import { TrustBadge } from '../../components/shared/TrustBadge';
@@ -17,11 +18,6 @@ import {
   attemptStore,
   type CaseAttemptState,
 } from '../../lib/attemptStore';
-import {
-  isCustomProvenance,
-  readCustomCases,
-  subscribeCustomCases,
-} from '../../lib/customCasesStore';
 import {
   readClassroomPack,
   subscribeClassroomPack,
@@ -39,9 +35,52 @@ import {
 
 const TODAY_ISO = new Date().toISOString().slice(0, 10);
 
+interface TrapProgress {
+  index: number;
+  answers: Record<string, number>;
+  failed: boolean;
+  timeLeft: number;
+}
+
+function trapProgressKey(studentId: string): string {
+  return `${STORAGE_PREFIX}:trap-progress:${simulatorConfig.id}:${studentId.trim().toUpperCase()}`;
+}
+
+function readTrapProgress(studentId: string): TrapProgress {
+  const fallback: TrapProgress = { index: 0, answers: {}, failed: false, timeLeft: TRAP_CASE_TIME_SECONDS };
+  try {
+    if (!studentId) return fallback;
+    const raw = window.localStorage.getItem(trapProgressKey(studentId));
+    if (!raw) return fallback;
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed === null || typeof parsed !== 'object') return fallback;
+    const obj = parsed as Partial<TrapProgress>;
+    return {
+      index: typeof obj.index === 'number' && obj.index >= 0 ? Math.floor(obj.index) : 0,
+      answers:
+        obj.answers && typeof obj.answers === 'object' ? (obj.answers as Record<string, number>) : {},
+      failed: obj.failed === true,
+      timeLeft:
+        typeof obj.timeLeft === 'number' && obj.timeLeft >= 0
+          ? Math.floor(obj.timeLeft)
+          : TRAP_CASE_TIME_SECONDS,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+function writeTrapProgress(studentId: string, progress: TrapProgress): void {
+  try {
+    if (!studentId) return;
+    window.localStorage.setItem(trapProgressKey(studentId), JSON.stringify(progress));
+  } catch {
+    /* quota exhaurida o mode privat: el progrés queda només a la vista */
+  }
+}
+
 export default function TrapCasesStation() {
   const { record, complete, completed, studentId } = useStation('trap-cases');
-  const [customCases, setCustomCases] = useState<TrapCase[]>(() => readCustomCases().trapCases);
   const [pack, setPack] = useState<StoredClassroomPack | null>(() => readClassroomPack());
   const [attemptMap, setAttemptMap] = useState<Record<string, CaseAttemptState>>(() =>
     studentId ? attemptStore.read(studentId) : {}
@@ -49,27 +88,27 @@ export default function TrapCasesStation() {
   const refreshAttempts = useCallback(() => {
     setAttemptMap(studentId ? attemptStore.read(studentId) : {});
   }, [studentId]);
-  const [index, setIndex] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, number>>({});
+  const initial = useMemo(() => readTrapProgress(studentId), [studentId]);
+  const [index, setIndex] = useState(initial.index);
+  const [answers, setAnswers] = useState<Record<string, number>>(initial.answers);
   const [feedback, setFeedback] = useState<TrapEvaluation | null>(null);
-  const [timeLeft, setTimeLeft] = useState(TRAP_CASE_TIME_SECONDS);
-  const [failed, setFailed] = useState(false);
+  const [timeLeft, setTimeLeft] = useState(initial.timeLeft);
+  const [failed, setFailed] = useState(initial.failed);
 
   useEffect(() => {
-    const unsubCustom = subscribeCustomCases(() => {
-      setCustomCases(readCustomCases().trapCases);
-    });
     const unsubPack = subscribeClassroomPack(() => setPack(readClassroomPack()));
-    return () => {
-      unsubCustom();
-      unsubPack();
-    };
+    return unsubPack;
   }, []);
+
+  // Progrés persistent per alumne: canviar d'estació o recarregar no el perd.
+  useEffect(() => {
+    writeTrapProgress(studentId, { index, answers, failed, timeLeft });
+  }, [studentId, index, answers, failed, timeLeft]);
 
   const packCases = useMemo(() => pack?.trapCases ?? [], [pack]);
   const cases: readonly TrapCase[] = useMemo(
-    () => mergeTrapCases(TRAP_CASES, customCases, packCases),
-    [customCases, packCases]
+    () => mergeTrapCases(TRAP_CASES, packCases),
+    [packCases]
   );
   const trapCase = cases[Math.min(index, cases.length - 1)];
   const fromPack = packCases.some((c) => c.id === trapCase.id);
@@ -133,11 +172,17 @@ export default function TrapCasesStation() {
   };
 
   const next = () => {
-    if (index < cases.length - 1) {
-      setIndex(index + 1);
-      setFeedback(null);
-      setTimeLeft(TRAP_CASE_TIME_SECONDS);
-    }
+    if (failed || activeRedLine || index >= cases.length - 1) return;
+    setIndex(index + 1);
+    setFeedback(null);
+    setTimeLeft(TRAP_CASE_TIME_SECONDS);
+  };
+
+  const prev = () => {
+    if (failed || activeRedLine || index <= 0) return;
+    setIndex(index - 1);
+    setFeedback(null);
+    setTimeLeft(TRAP_CASE_TIME_SECONDS);
   };
 
   const retry = () => {
@@ -153,11 +198,11 @@ export default function TrapCasesStation() {
     <section className="space-y-4">
       <header className="rounded-xl border border-slate-200 bg-white p-5">
         <h2 className="text-base font-bold text-slate-900">Estació 6 · Trap Cases i Línies Vermelles</h2>
-        <p className="mt-1 text-xs leading-relaxed text-slate-500">
+        <p className="mt-1 text-xs leading-relaxed text-slate-600">
           12 situacions reals d’aula. Cada cas té 3 opcions, una explicació raonada i referències
           oficials. Els casos amb <strong>LV</strong> són crítics: equivocar-los suspèn l’estació.
         </p>
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold">
           <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-600">
             Cas {index + 1} / {cases.length}
           </span>
@@ -224,21 +269,16 @@ export default function TrapCasesStation() {
       <div className="rounded-xl border border-slate-200 bg-white p-5">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-sm font-bold text-slate-800">{trapCase.title}</h3>
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600">
             Crèdit {trapCase.credit}
           </span>
           {trapCase.isRedLine && (
-            <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-700">
+            <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700">
               Línia Vermella {trapCase.lvTag ?? ''}
             </span>
           )}
-          {isCustomProvenance(trapCase.provenance) && (
-            <span className="rounded-full border border-violet-300 bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-700">
-              Cas personalitzat local
-            </span>
-          )}
           {fromPack && pack && (
-            <span className="rounded-full border border-blue-300 bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700">
+            <span className="rounded-full border border-blue-300 bg-blue-50 px-2 py-0.5 text-xs font-bold text-blue-700">
               Paquet: {pack.title}
             </span>
           )}
@@ -308,15 +348,27 @@ export default function TrapCasesStation() {
           </div>
         )}
 
-        {(answered || expired) && index < cases.length - 1 && !failed && (
-          <button
-            type="button"
-            onClick={next}
-            className="mt-3 rounded-md bg-blue-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-800"
-          >
-            Següent cas →
-          </button>
-        )}
+        <div className="mt-3 flex flex-wrap gap-2">
+          {index > 0 && (
+            <button
+              type="button"
+              onClick={prev}
+              disabled={failed || activeRedLine}
+              className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              ← Cas anterior
+            </button>
+          )}
+          {(answered || expired) && index < cases.length - 1 && !failed && !activeRedLine && (
+            <button
+              type="button"
+              onClick={next}
+              className="rounded-md bg-blue-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-800"
+            >
+              Següent cas →
+            </button>
+          )}
+        </div>
       </div>
 
       {allAnswered && (

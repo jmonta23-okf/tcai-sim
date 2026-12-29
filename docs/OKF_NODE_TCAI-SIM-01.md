@@ -95,7 +95,7 @@ objectius terminals coberts.
 
 ## Dades, privadesa i IA
 
-- Dades 100 % locals (IndexedDB); exportació anonimitzada per defecte (`schemaVersion: 1`).
+- Dades 100 % locals (IndexedDB); exportació pseudonimitzada per defecte (`schemaVersion: 1`).
 - **MIAE v2.1:** Desenvolupament **Nivell 4** (cocreació humà-IA) · Ús d’alumnat **Nivell 0** (sense IA).
 - Cap IA en temps d’execució (OIA-07); zero inferència emocional (OIA-04); zero qualificació
   automàtica (OIA-05); els casos «Audita la IA» són exemples estàtics (OIA-29).

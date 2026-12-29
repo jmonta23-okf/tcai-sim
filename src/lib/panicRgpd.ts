@@ -16,7 +16,10 @@
  */
 
 import { STORAGE_PREFIX } from '../config/simulatorConfig';
+import { attemptStorageKey } from './attemptStore';
+import { auditProgressKey } from './auditProgress';
 import { db } from './db';
+import { reflectionKey } from './reflection';
 
 /** Prefix de les cachés de l'app-shell del Service Worker (no s'esborren mai). */
 export const APP_SHELL_CACHE_PREFIX = `${STORAGE_PREFIX}-`;
@@ -102,16 +105,34 @@ export async function clearCachesSafe(
   }
 }
 
-/** Entorn real del navegador (el que fa servir el botó de pànic). */
+/**
+ * Entorn real del navegador (el que fa servir el botó de pànic).
+ * Propaga l'array `errors` de `deleteIndexedDbSafe` / `clearCachesSafe` i
+ * llança si alguna part falla, perquè `executePanicRgpd()` no retorni mai
+ * falsament `indexedDb: true, errors: []`.
+ */
 export const defaultPanicEnv: PanicEnv = {
-  deleteDatabase: () => deleteIndexedDbSafe().then(() => undefined),
+  deleteDatabase: async () => {
+    const errors: string[] = [];
+    const ok = await deleteIndexedDbSafe(errors);
+    if (!ok || errors.length > 0) {
+      throw new Error(errors.join(' · ') || 'No s’ha pogut esborrar IndexedDB.');
+    }
+  },
   clearLocalStorage: () => {
     globalThis.localStorage?.clear();
   },
   clearSessionStorage: () => {
     globalThis.sessionStorage?.clear();
   },
-  clearCaches: () => clearCachesSafe(),
+  clearCaches: async () => {
+    const errors: string[] = [];
+    const deleted = await clearCachesSafe(errors);
+    if (errors.length > 0) {
+      throw new Error(errors.join(' · '));
+    }
+    return deleted;
+  },
 };
 
 /**
@@ -155,5 +176,77 @@ export async function executePanicRgpd(env: PanicEnv = defaultPanicEnv): Promise
     errors.push(`caches: ${(e as Error).message}`);
   }
 
+  return report;
+}
+
+
+// ─── Pànic de l'alumne actiu (equips compartits) ──────────────────────────────
+
+export interface StudentPanicEnv {
+  deleteStudentData: () => Promise<void>;
+  clearStudentLocal: () => void;
+}
+
+export interface StudentPanicReport {
+  indexedDb: boolean;
+  localStorage: boolean;
+  errors: string[];
+}
+
+/**
+ * Entorn real del Pànic de l'alumne: esborra NOMÉS les dades de l'alumne
+ * actiu (les seves accions a `actionLogs`, la seva reflexió, els seus intents
+ * i el seu perfil). NO toca els casos personalitzats del docent, ni el mapa
+ * àlies↔NIA, ni les dades d'altres alumnes, ni la caché offline de l'app.
+ */
+export function defaultStudentPanicEnv(studentId: string): StudentPanicEnv {
+  const id = studentId.trim().toUpperCase();
+  return {
+    deleteStudentData: async () => {
+      if (!id) return;
+      // Cerca insensible a majúscules: si algun registre antic és en minúscules,
+      // també s'esborra.
+      const rows = await db.actionLogs.toArray();
+      const ids = rows
+        .filter((row) => row.studentId.trim().toUpperCase() === id)
+        .map((row) => row.id)
+        .filter((rowId): rowId is number => typeof rowId === 'number');
+      if (ids.length > 0) await db.actionLogs.bulkDelete(ids);
+    },
+    clearStudentLocal: () => {
+      const ls = globalThis.localStorage;
+      if (!ls) return;
+      if (id) {
+        ls.removeItem(reflectionKey(id));
+        ls.removeItem(attemptStorageKey(id));
+        ls.removeItem(auditProgressKey(id));
+      }
+      // Perfil d'alumne actiu (els casos del docent i el mapa NIA viuen en altres claus).
+      ls.removeItem(`${STORAGE_PREFIX}-auth`);
+      // El paquet d'aula es CONSERVA en un pànic individual: en un ordinador
+      // compartit el següent alumne el necessita (es treu amb «Neteja el paquet carregat»).
+    },
+  };
+}
+
+/** Executa el Pànic de l'alumne actiu (idempotent i tolerant a errors). */
+export async function executeStudentPanic(
+  studentId: string,
+  env: StudentPanicEnv = defaultStudentPanicEnv(studentId)
+): Promise<StudentPanicReport> {
+  const errors: string[] = [];
+  const report: StudentPanicReport = { indexedDb: false, localStorage: false, errors };
+  try {
+    await env.deleteStudentData();
+    report.indexedDb = true;
+  } catch (e) {
+    errors.push(`IndexedDB (alumne): ${(e as Error).message}`);
+  }
+  try {
+    env.clearStudentLocal();
+    report.localStorage = true;
+  } catch (e) {
+    errors.push(`localStorage (alumne): ${(e as Error).message}`);
+  }
   return report;
 }

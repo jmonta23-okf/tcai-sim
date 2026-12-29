@@ -42,3 +42,7 @@ json_rebuts/
 # Cloudflare Wrangler (estat local de deploy)
 .wrangler/
 .dev.vars
+
+test-results/
+playwright-report/
+blob-report/

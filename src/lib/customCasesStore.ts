@@ -8,6 +8,12 @@ import type { AiAuditCase } from './aiAuditCases';
 import { nowMs } from './clock';
 import { IMPORT_PENDING_BY, type OkfProvenance } from './okfGovernance';
 import type { TrapCase } from './trapCases';
+import {
+  StoredAiAuditCaseSchema,
+  StoredTrapCaseSchema,
+  toAiAuditCase,
+  toTrapCase,
+} from './customCasesSchema';
 
 export interface StoredCustomCases {
   trapCases: TrapCase[];
@@ -71,6 +77,8 @@ export interface CustomCasesStore {
   write(bundle: StoredCustomCases): void;
   add(added: StoredCustomCases): StoredCustomCases;
   review(caseId: string, reviewerId?: string): StoredCustomCases;
+  unreview(caseId: string): StoredCustomCases;
+  remove(caseId: string): StoredCustomCases;
   clear(): void;
   subscribe(listener: () => void): () => void;
 }
@@ -88,10 +96,21 @@ export function createCustomCasesStore(
       const parsed: unknown = JSON.parse(raw);
       if (parsed === null || typeof parsed !== 'object') return { ...EMPTY };
       const obj = parsed as Partial<StoredCustomCases>;
-      return {
-        trapCases: Array.isArray(obj.trapCases) ? obj.trapCases : [],
-        aiAuditCases: Array.isArray(obj.aiAuditCases) ? obj.aiAuditCases : [],
-      };
+      const trapCases: TrapCase[] = [];
+      if (Array.isArray(obj.trapCases)) {
+        for (const item of obj.trapCases) {
+          const res = StoredTrapCaseSchema.safeParse(item);
+          if (res.success) trapCases.push(toTrapCase(res.data));
+        }
+      }
+      const aiAuditCases: AiAuditCase[] = [];
+      if (Array.isArray(obj.aiAuditCases)) {
+        for (const item of obj.aiAuditCases) {
+          const res = StoredAiAuditCaseSchema.safeParse(item);
+          if (res.success) aiAuditCases.push(toAiAuditCase(res.data));
+        }
+      }
+      return { trapCases, aiAuditCases };
     } catch {
       return { ...EMPTY };
     }
@@ -143,6 +162,30 @@ export function createCustomCasesStore(
       write(next);
       return next;
     },
+    unreview: (caseId) => {
+      const current = read();
+      const strip = <T extends { id: string; provenance: OkfProvenance }>(c: T): T => {
+        if (c.id !== caseId) return c;
+        const rest = { ...c.provenance };
+        delete rest.verified;
+        return { ...c, provenance: rest };
+      };
+      const next: StoredCustomCases = {
+        trapCases: current.trapCases.map(strip),
+        aiAuditCases: current.aiAuditCases.map(strip),
+      };
+      write(next);
+      return next;
+    },
+    remove: (caseId) => {
+      const current = read();
+      const next: StoredCustomCases = {
+        trapCases: current.trapCases.filter((c) => c.id !== caseId),
+        aiAuditCases: current.aiAuditCases.filter((c) => c.id !== caseId),
+      };
+      write(next);
+      return next;
+    },
     clear: () => {
       try {
         storage.removeItem(STORAGE_KEY);
@@ -186,6 +229,16 @@ export function addCustomCases(added: StoredCustomCases): StoredCustomCases {
 /** Marca un cas com a validat docent → TrustBadge «✓ Validat docent». */
 export function reviewCustomCase(caseId: string, reviewerId = 'docent'): StoredCustomCases {
   return defaultStore.review(caseId, reviewerId);
+}
+
+/** Retira la revisió humana d'un cas → torna a «Pendent de revisió docent». */
+export function unreviewCustomCase(caseId: string): StoredCustomCases {
+  return defaultStore.unreview(caseId);
+}
+
+/** Esborra un cas personalitzat local pel seu id. */
+export function removeCustomCase(caseId: string): StoredCustomCases {
+  return defaultStore.remove(caseId);
 }
 
 export function clearCustomCases(): void {

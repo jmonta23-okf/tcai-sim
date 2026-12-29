@@ -18,7 +18,7 @@ export interface AuthState {
   role: UserRole;
   /** Codi/àlies d'alumne (mai nom real ni DNI). */
   studentId: string;
-  /** Nom visible o àlies; només s'exporta si es desactiva l'anonimització. */
+  /** Nom visible o àlies; només s'exporta si es desactiva la pseudonimització. */
   studentAlias: string;
   hasSelectedProfile: boolean;
   /** Només estat de UI: no es persisteix. */

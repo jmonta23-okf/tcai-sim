@@ -4,7 +4,9 @@ import {
   AUDIT_VERIFIED_BY,
   STALE_AFTER_COURSE_2026_27,
   TRUST_LABELS,
+  courseEndIso,
   isIsoDate,
+  isValidIsoTimestamp,
   trustStatus,
   validateProvenance,
   type OkfProvenance,
@@ -122,5 +124,31 @@ describe('procedència de tots els casos (OKF v0.3)', () => {
       sources: [],
     };
     expect(validateProvenance(broken).length).toBeGreaterThanOrEqual(5);
+  });
+});
+
+
+describe('P1 · staleAfter dinàmic i timestamps ISO estrictes', () => {
+  it('courseEndIso calcula la fi de curs segons el mes', () => {
+    expect(courseEndIso('2026-07-01')).toBe('2027-06-30');
+    expect(courseEndIso('2026-12-28')).toBe('2027-06-30');
+    expect(courseEndIso('2027-01-15')).toBe('2027-06-30');
+    expect(courseEndIso('2028-03-01')).toBe('2028-06-30');
+  });
+
+  it('isValidIsoTimestamp rebutja rollover de dates impossibles', () => {
+    expect(isValidIsoTimestamp('2026-02-31T10:00:00Z')).toBe(false);
+    expect(isValidIsoTimestamp('2026-13-01T10:00:00Z')).toBe(false);
+    expect(isValidIsoTimestamp('2026-12-28T10:00:00.000Z')).toBe(true);
+    expect(isValidIsoTimestamp('2026-12-28')).toBe(true);
+  });
+
+  it('declared-in-pack es reconeix i no compta com a human-reviewed', () => {
+    const declared: OkfProvenance = {
+      ...base,
+      verified: { ...base.verified!, by: 'declared:human:docent' },
+    };
+    expect(trustStatus(declared, '2026-12-28')).toBe('declared-in-pack');
+    expect(TRUST_LABELS['declared-in-pack']).toContain('Revisió declarada');
   });
 });

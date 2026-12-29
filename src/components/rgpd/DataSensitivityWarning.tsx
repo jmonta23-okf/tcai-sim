@@ -20,8 +20,8 @@ export const DataSensitivityWarning: FC<DataSensitivityWarningProps> = ({
     <div>
       <p className="font-bold">Dades sensibles de l’alumnat</p>
       <p className="mt-0.5 leading-relaxed">
-        No puguis CSV ni JSON identificables a eines d’IA externes. Processa’ls sempre localment
-        (aquest navegador) i comparteix només agregats anonimitzats.
+        No pugis CSV ni JSON identificables a eines d’IA externes. Processa’ls sempre localment
+        (aquest navegador) i comparteix només agregats pseudonimitzats (sense noms ni NIA).
       </p>
       {extra && <p className="mt-1 leading-relaxed">{extra}</p>}
     </div>

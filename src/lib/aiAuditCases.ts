@@ -451,6 +451,14 @@ export function evaluateAiAuditSession(
 /**
  * Combina llistes de casos «Audita la IA» per id (les últimes sobreescriuen).
  */
+/** Cert si un cas es pot donar per superat segons l'estat de Línia Vermella. */
+export function isCaseResolved(
+  wasActiveRedLine: boolean,
+  evaluation: Pick<AiAuditEvaluation, 'passed' | 'score'>
+): boolean {
+  return wasActiveRedLine ? evaluation.passed && evaluation.score === 100 : evaluation.passed;
+}
+
 export function mergeAiAuditCases(...lists: readonly (readonly AiAuditCase[])[]): AiAuditCase[] {
   const byId = new Map<string, AiAuditCase>();
   for (const list of lists) {

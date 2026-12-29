@@ -64,7 +64,7 @@ export default function App() {
         type="button"
         onClick={() => setView(target)}
         aria-current={active ? 'page' : undefined}
-        className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-bold transition-colors ${
+        className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-bold transition-colors ${
           active ? 'bg-blue-700 text-white shadow' : 'text-slate-600 hover:bg-slate-100'
         }`}
       >
@@ -84,21 +84,21 @@ export default function App() {
               <p className="text-sm font-extrabold leading-tight text-slate-900">
                 {simulatorConfig.name}
               </p>
-              <p className="text-[11px] font-medium text-slate-400">
+              <p className="text-xs font-medium text-slate-600">
                 v{simulatorConfig.version} · {simulatorConfig.cycleCode} · LOGSE (Decret 203/1997)
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600">
+            <span className="flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">
               <ShieldCheck size={12} aria-hidden="true" />
               {ROLE_LABEL[role] ?? role}
             </span>
             <button
               type="button"
               onClick={() => setDocsOpen(true)}
-              className="flex items-center gap-1 rounded-md border border-slate-300 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
+              className="flex items-center gap-1 rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
             >
               <BookOpen size={12} aria-hidden="true" />
               Documentació
@@ -106,12 +106,14 @@ export default function App() {
             <button
               type="button"
               onClick={openProfileModal}
-              className="flex items-center gap-1 rounded-md border border-slate-300 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
+              className="flex items-center gap-1 rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
             >
               <UserCog size={12} aria-hidden="true" />
               Canviar de perfil
             </button>
-            <PanicRgpdButton className="flex items-center rounded-md border border-red-300 bg-red-50 px-2.5 py-1.5 text-[11px] font-bold text-red-700 hover:bg-red-100" />
+            {role !== 'teacher' && (
+              <PanicRgpdButton className="flex items-center rounded-md border border-red-300 bg-red-50 px-2.5 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100" />
+            )}
           </div>
         </div>
 
@@ -127,7 +129,7 @@ export default function App() {
                 navButton(
                   station.id,
                   station.label,
-                  <span className="font-mono text-[10px] text-current" aria-hidden="true">
+                  <span className="font-mono text-xs text-current" aria-hidden="true">
                     ●
                   </span>
                 )

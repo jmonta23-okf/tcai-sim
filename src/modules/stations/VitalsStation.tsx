@@ -131,12 +131,12 @@ function VitalsCaseCard({ caseData, disabled, onRecord, onDone, onRedLine }: Cas
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-5">
       <h3 className="text-sm font-bold text-slate-800">{caseData.title}</h3>
-      <p className="text-[11px] font-semibold text-slate-400">{caseData.patient}</p>
-      <p className="mt-1 text-xs leading-relaxed text-slate-500">{caseData.context}</p>
+      <p className="text-xs font-semibold text-slate-600">{caseData.patient}</p>
+      <p className="mt-1 text-xs leading-relaxed text-slate-600">{caseData.context}</p>
 
       <div className="mt-3 overflow-x-auto">
         <table className="w-full text-left text-xs">
-          <thead className="bg-slate-50 text-slate-500">
+          <thead className="bg-slate-50 text-slate-600">
             <tr>
               <th scope="col" className="px-2 py-1.5 font-semibold">TA</th>
               <th scope="col" className="px-2 py-1.5 font-semibold">FC</th>
@@ -180,7 +180,7 @@ function VitalsCaseCard({ caseData, disabled, onRecord, onDone, onRedLine }: Cas
               type="button"
               disabled={disabled || inflationInput.trim() === ''}
               onClick={() => void checkInflation()}
-              className="rounded-md bg-slate-800 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-slate-900 disabled:opacity-50"
+              className="rounded-md bg-slate-800 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-slate-900 disabled:opacity-50"
             >
               Comprova inflat
             </button>
@@ -202,7 +202,7 @@ function VitalsCaseCard({ caseData, disabled, onRecord, onDone, onRedLine }: Cas
                 type="button"
                 disabled={disabled}
                 onClick={() => void checkO2(preset)}
-                className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-blue-50 disabled:opacity-50"
+                className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-blue-50 disabled:opacity-50"
               >
                 {preset.label}
               </button>
@@ -229,7 +229,7 @@ function VitalsCaseCard({ caseData, disabled, onRecord, onDone, onRedLine }: Cas
                 type="button"
                 disabled={disabled}
                 onClick={() => void checkHumidifier(opt.id)}
-                className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-blue-50 disabled:opacity-50"
+                className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-blue-50 disabled:opacity-50"
               >
                 {opt.label}
               </button>
@@ -251,7 +251,7 @@ function VitalsCaseCard({ caseData, disabled, onRecord, onDone, onRedLine }: Cas
           <p className="font-semibold text-slate-700">4) Marca les alteracions que presenta</p>
           <div className="mt-1 grid gap-1 sm:grid-cols-2">
             {(Object.keys(VITAL_FLAG_LABELS) as VitalFlag[]).map((flag) => (
-              <label key={flag} className="flex cursor-pointer items-start gap-2 text-[11px] text-slate-600">
+              <label key={flag} className="flex cursor-pointer items-start gap-2 text-xs text-slate-600">
                 <input
                   type="checkbox"
                   checked={selectedFlags.includes(flag)}
@@ -272,7 +272,7 @@ function VitalsCaseCard({ caseData, disabled, onRecord, onDone, onRedLine }: Cas
               type="button"
               disabled={disabled}
               onClick={() => void checkFlags()}
-              className="rounded-md bg-slate-800 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-slate-900 disabled:opacity-50"
+              className="rounded-md bg-slate-800 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-slate-900 disabled:opacity-50"
             >
               Comprova la classificació
             </button>
@@ -289,7 +289,7 @@ function VitalsCaseCard({ caseData, disabled, onRecord, onDone, onRedLine }: Cas
           <p className="font-semibold text-slate-700">
             5) Balanç hídric de 24 h (inclou {caseData.insensible} mL de pèrdues insensibles)
           </p>
-          <ul className="mt-1 grid gap-1 text-[11px] text-slate-500 sm:grid-cols-2">
+          <ul className="mt-1 grid gap-1 text-xs text-slate-600 sm:grid-cols-2">
             {caseData.entries.map((e) => (
               <li key={`in-${e.label}`}>Entrada · {e.label}: {e.ml} mL</li>
             ))}
@@ -306,7 +306,7 @@ function VitalsCaseCard({ caseData, disabled, onRecord, onDone, onRedLine }: Cas
                 ['per', 'mL/h'],
               ] as const
             ).map(([key, label]) => (
-              <label key={key} className="block text-[11px] font-semibold text-slate-600">
+              <label key={key} className="block text-xs font-semibold text-slate-600">
                 {label}
                 <input
                   type="number"
@@ -323,7 +323,7 @@ function VitalsCaseCard({ caseData, disabled, onRecord, onDone, onRedLine }: Cas
               type="button"
               disabled={disabled || Object.values(balanceInput).some((v2) => v2.trim() === '')}
               onClick={() => void checkBalance()}
-              className="rounded-md bg-slate-800 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-slate-900 disabled:opacity-50"
+              className="rounded-md bg-slate-800 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-slate-900 disabled:opacity-50"
             >
               Comprova el balanç
             </button>
@@ -340,7 +340,7 @@ function VitalsCaseCard({ caseData, disabled, onRecord, onDone, onRedLine }: Cas
         </div>
 
         {notes.length > 0 && (
-          <ul className="space-y-1 rounded-lg bg-slate-50 p-2.5 text-[11px] text-slate-600">
+          <ul className="space-y-1 rounded-lg bg-slate-50 p-2.5 text-xs text-slate-600">
             {notes.slice(-3).map((note, i) => (
               <li key={`${i}-${note}`} className="flex items-start gap-1.5">
                 {note.startsWith('Correcte') ||
@@ -398,14 +398,14 @@ export default function VitalsStation() {
         <h2 className="text-base font-bold text-slate-900">
           Estació 3 · Constants vitals, oxigenoteràpia i balanç hídric
         </h2>
-        <p className="mt-1 text-xs leading-relaxed text-slate-500">
+        <p className="mt-1 text-xs leading-relaxed text-slate-600">
           Tres casos ficticis. Recorda: l’inflat de la TA és de 20–30 mmHg per sobre de l’últim pols
           percebut; en MPOC l’objectiu és 88–92 % (mai 95–100 %); amb oxigen només s’usa hidratant
           hidrosoluble. Buscar SatO₂ &gt; 95 % en MPOC o aplicar vaselina amb O₂ és{' '}
           <strong>Línia Vermella</strong>.
         </p>
         {completed && (
-          <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white">
+          <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white">
             <CheckCircle size={12} aria-hidden="true" /> Estació superada
           </span>
         )}

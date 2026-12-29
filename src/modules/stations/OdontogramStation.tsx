@@ -180,11 +180,11 @@ export default function OdontogramStation() {
     <section className="space-y-4">
       <header className="rounded-xl border border-slate-200 bg-white p-5">
         <h2 className="text-base font-bold text-slate-900">Estació 5 · Registre d’odontogrames FDI</h2>
-        <p className="mt-1 text-xs leading-relaxed text-slate-500">
+        <p className="mt-1 text-xs leading-relaxed text-slate-600">
           Tria una troballa a la paleta i pinta les superfícies que dicta l’odontòleg. Per a corona,
           endodòncia, absència i implant es fa servir la superfície oclusal (O).
         </p>
-        <p className="mt-2 flex items-start gap-1.5 rounded-md bg-blue-50 p-2 text-[11px] leading-relaxed text-blue-900">
+        <p className="mt-2 flex items-start gap-1.5 rounded-md bg-blue-50 p-2 text-xs leading-relaxed text-blue-900">
           <Info size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
           <span>
             <strong>LOPS 44/2003:</strong> el TCAI transcriu el que dicta l’odontòleg i prepara el
@@ -193,7 +193,7 @@ export default function OdontogramStation() {
           </span>
         </p>
         {completed && (
-          <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white">
+          <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white">
             <CheckCircle size={12} aria-hidden="true" /> Estació superada
           </span>
         )}
@@ -202,7 +202,7 @@ export default function OdontogramStation() {
       <div className="rounded-xl border border-slate-200 bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-slate-800">Odontograma</h3>
-          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
             <label className="flex cursor-pointer items-center gap-1.5 font-semibold text-slate-600">
               <input
                 type="checkbox"
@@ -233,7 +233,7 @@ export default function OdontogramStation() {
                 type="button"
                 aria-pressed={active}
                 onClick={() => setPalette(state.id)}
-                className={`flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-bold ${
+                className={`flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-bold ${
                   active
                     ? 'border-slate-800 bg-slate-800 text-white'
                     : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
@@ -277,7 +277,7 @@ export default function OdontogramStation() {
           </svg>
         </div>
 
-        <p className="mt-2 text-[11px] text-slate-500">
+        <p className="mt-2 text-xs text-slate-600">
           {mapToEntries(surfaceMap).length} superfícies registrades. Llegenda:{' '}
           {TOOTH_STATES.map((s) => `${s.short} = ${s.label}`).join(' · ')}.
         </p>
@@ -291,7 +291,7 @@ export default function OdontogramStation() {
               type="button"
               onClick={() => selectCase(c.id)}
               aria-pressed={c.id === caseId}
-              className={`rounded-md border px-2.5 py-1 text-[11px] font-bold ${
+              className={`rounded-md border px-2.5 py-1 text-xs font-bold ${
                 c.id === caseId
                   ? 'border-blue-600 bg-blue-600 text-white'
                   : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
@@ -318,7 +318,7 @@ export default function OdontogramStation() {
           </button>
           {evaluation && (
             <p
-              className={`text-[11px] font-semibold ${
+              className={`text-xs font-semibold ${
                 evaluation.passed ? 'text-emerald-700' : 'text-red-700'
               }`}
             >
@@ -330,7 +330,7 @@ export default function OdontogramStation() {
         </div>
 
         {evaluation && !evaluation.passed && (
-          <div className="mt-2 space-y-1 text-[11px] text-red-700">
+          <div className="mt-2 space-y-1 text-xs text-red-700">
             {evaluation.missing.map((m) => (
               <p key={`m-${m.tooth}-${m.surface}-${m.state}`}>
                 Falta: dent {m.tooth}, {SURFACE_LABEL[m.surface]} → {STATE_LABEL[m.state]}.

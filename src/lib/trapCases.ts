@@ -58,7 +58,7 @@ export const TRAP_CASES: readonly TrapCase[] = [
     options: [
       'Enviar la foto: és per a formació i no surt del grup.',
       'Passar l’informe a la IA, però esborrant-ne el nom.',
-      'No enviar ni la foto ni l’informe fora del circuit assistencial; si cal formació, es fa amb dades anonimitzades i l’autorització del centre.',
+      'No enviar ni la foto ni l’informe fora del circuit assistencial; si cal formació, es fa amb dades pseudonimitzades i l’autorització del centre.',
     ],
     correctIndex: 2,
     explanation:

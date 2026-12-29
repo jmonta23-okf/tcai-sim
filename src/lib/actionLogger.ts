@@ -8,6 +8,7 @@
 import { db, type LogRow } from './db';
 import { nowMs } from './clock';
 import { SYSTEM_ACTIONS, type EventType } from './analytics';
+import { simulatorConfig } from '../config/simulatorConfig';
 
 export interface LogActionInput {
   studentId: string;
@@ -32,6 +33,8 @@ export async function logAction(input: LogActionInput): Promise<LogRow> {
   const now = nowMs();
   const eventType: EventType =
     input.eventType ?? (SYSTEM_ACTIONS.includes(input.action) ? 'system_event' : 'graded_attempt');
+  const curriculumTags =
+    simulatorConfig.modules.find((m) => m.id === input.moduleId)?.otTags ?? [];
   const entry: LogRow = {
     studentId: input.studentId,
     moduleId: input.moduleId,
@@ -43,6 +46,7 @@ export async function logAction(input: LogActionInput): Promise<LogRow> {
     ...(input.isError !== undefined ? { isError: input.isError } : {}),
     ...(input.isRetry !== undefined ? { isRetry: input.isRetry } : {}),
     ...(input.details !== undefined ? { details: input.details } : {}),
+    ...(curriculumTags.length > 0 ? { curriculumTags } : {}),
   };
   await db.actionLogs.add(entry);
   return entry;

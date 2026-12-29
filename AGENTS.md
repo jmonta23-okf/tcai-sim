@@ -58,7 +58,7 @@ Una tasca està feta quan:
 - **No** `as any`, `@ts-ignore` ni `eslint-disable`. Si cal un tipus, es defineix.
 - Mai `window.confirm` per a accions destructives: diàleg accessible amb confirmació explícita (vegeu `PanicRgpdButton`).
 - Les **Línies Vermelles** són hard gates: s’han de provar sempre amb tests (vegeu `waste.test.ts`, `ppeIsolation.test.ts`, `vitalsBalance.test.ts`, `trapCases.test.ts`).
-- L’exportació és `ExportPayloadV1Schema` (zod) amb **anonimització per defecte**.
+- L’exportació és `ExportPayloadV1Schema` (zod) amb **pseudonimització per defecte**.
 - Els motors d’estació (`src/lib/*.ts`) són **purs** (sense React ni IndexedDB) perquè es puguin testar.
 - El Service Worker no és un fitxer manual: el genera `tcaiSimServiceWorker()` a `vite.config.ts` en `closeBundle` (prefix de caché `tcai-sim-`).
 - Tipografies del sistema (sense Google Fonts), manifest amb icones `any` i `maskable`, cap petició externa.
@@ -87,6 +87,4 @@ Una tasca està feta quan:
 
 <sub>Només per a l’entorn de desenvolupament de Josep.</sub>
 
-- Node Linux del contenidor: `export PATH=/opt/hermes/tools/node-26.12.1-linux-arm64/bin:$PATH`
-- Ruta de treball dins el contenidor: `/opt/data/vault/tcai-sim`
 - El repo propi és `jmonta23-okf/tcai-sim`; el vault no s’ha de versionar a cap altre repo.

@@ -76,7 +76,7 @@ export const PwaNotice: FC = () => {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-3 right-3 z-40 flex flex-col items-end gap-2 text-[11px] font-bold"
+      className="fixed bottom-3 right-3 z-40 flex flex-col items-end gap-2 text-xs font-bold"
     >
       {offline && (
         <div className="flex items-center gap-1.5 bg-slate-800 text-slate-100 border border-slate-600 rounded-full px-3 py-1.5 shadow-lg">

@@ -104,6 +104,11 @@ export function defaultStorage(): StorageLike {
 const storageKey = (studentId: string): string =>
   `${STORAGE_PREFIX}:attempts:${simulatorConfig.id}:${studentId.trim().toUpperCase()}`;
 
+/** Clau de `localStorage` dels intents d'un alumne (també l'usa el Pànic RGPD). */
+export function attemptStorageKey(studentId: string): string {
+  return storageKey(studentId);
+}
+
 /** Crea un magatzem d'intents sobre una implementació de StorageLike. */
 export function createAttemptStore(storage: StorageLike): AttemptStore {
   const read = (studentId: string): AttemptMap => {

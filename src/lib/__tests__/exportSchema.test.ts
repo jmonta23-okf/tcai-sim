@@ -10,6 +10,7 @@ import {
   parseExportJson,
   parseExportPayload,
   sanitizeStudentId,
+  csvCell,
   type ActionLog,
 } from '../exportSchema';
 
@@ -23,7 +24,7 @@ const baseLog = (over: Partial<ActionLog> = {}): ActionLog => ({
 });
 
 describe('createExportPayload (v1)', () => {
-  it('és anonimitzat per defecte: sense studentAlias i amb anonymized true', () => {
+  it('és pseudonimitzat per defecte: sense studentAlias i amb anonymized true', () => {
     const payload = createExportPayload({
       studentId: 'a01',
       studentAlias: 'Nom Real',
@@ -39,7 +40,7 @@ describe('createExportPayload (v1)', () => {
     expect(payload.logs).toHaveLength(1);
   });
 
-  it('només inclou studentAlias si es desactiva expressament l’anonimització', () => {
+  it('només inclou studentAlias si es desactiva expressament la pseudonimització', () => {
     const payload = createExportPayload({
       studentId: 'A02',
       studentAlias: 'Nom Cognom',
@@ -169,10 +170,10 @@ describe('buildAggregatedCsv', () => {
     expect(csv.charCodeAt(0)).toBe(0xfeff);
     expect(csv).toContain('Exportat;2026-12-01T10:10:00.000Z');
     expect(csv).toContain('Alumnes;1');
-    expect(csv).toContain('Modul;Intents;Errors;Precisio_%;Temps_mitja_s');
-    expect(csv).toContain('demo;1;0;100,0;1,5');
-    expect(csv).toContain('Codi;NIA;Curs;Intents;Errors;Reintents;Reflexio;Temps_mitja_s');
-    expect(csv).toContain('A01;—;;1;0;0;M’ha costat la segona part;1,5');
+    expect(csv).toContain('Modul;Etiquetes;Intents;Errors;Precisio_%;Temps_mitja_s');
+    expect(csv).toContain('demo;;1;0;100,0;1,5');
+    expect(csv).toContain('Codi;Curs;Etiquetes;Intents;Errors;Reintents;Reflexio;Temps_mitja_s');
+    expect(csv).toContain('A01;;;1;0;0;M’ha costat la segona part;1,5');
     expect(csv.split('\r\n').length).toBeGreaterThan(5);
   });
 
@@ -189,7 +190,7 @@ describe('buildAggregatedCsv', () => {
       ],
     });
     const csv = buildAggregatedCsv([payload]);
-    expect(csv).toContain('demo;1;0;100,0;');
+    expect(csv).toContain('demo;;1;0;100,0;');
   });
 });
 
@@ -202,7 +203,28 @@ describe('utilitats numèriques', () => {
   });
 
   it('sanitizeStudentId normalitza accents, espais i majúscules', () => {
-    expect(sanitizeStudentId('  maria josé  ')).toBe('MARIA_JOSE');
+    expect(sanitizeStudentId('  maria josé  ')).toBe('');
+    expect(sanitizeStudentId('  a01  ')).toBe('A01');
     expect(sanitizeStudentId('')).toBe('');
+  });
+});
+
+
+describe('P1 · csvCell i parseExportPayload', () => {
+  it('neutralitza fórmules amb espais o salts inicials', () => {
+    expect(csvCell('\n=1+1')).toBe(`"'\n=1+1"`);
+    expect(csvCell(' =1+1')).toBe("' =1+1");
+    expect(csvCell('\t+SUM(A1)')).toBe("'\t+SUM(A1)");
+    expect(csvCell('  @foo')).toBe("'  @foo");
+  });
+
+  it('parseExportPayload avisa de codis sospitosos però accepta ANONIM', () => {
+    const base = createExportPayload({ studentId: 'A01', logs: [baseLog()], exportedAt: '2026-12-01T10:05:00.000Z' });
+    const bad = parseExportPayload({ ...base, studentId: 'Maria.Garcia' });
+    expect(bad.ok).toBe(true);
+    if (bad.ok) expect(bad.warnings.join(' ')).toContain('Maria.Garcia');
+    const anon = parseExportPayload({ ...base, studentId: 'ANONIM' });
+    expect(anon.ok).toBe(true);
+    if (anon.ok) expect(anon.warnings).toEqual([]);
   });
 });

@@ -78,7 +78,7 @@ en la pràctica professional.
 
 ## Dades i privadesa
 
-- Dades 100 % locals (IndexedDB); exportació anonimitzada per defecte (`schemaVersion: 1`).
+- Dades 100 % locals (IndexedDB); exportació pseudonimitzada per defecte (`schemaVersion: 1`).
 - Cap IA en temps d’execució (OIA-07); zero inferència emocional (OIA-04); zero qualificació automàtica (OIA-05).
 - Pànic RGPD en 2 passos (escriure `ESBORRAR`); mapa local opcional àlies↔NIA.
 - Terminologia LOGSE pura: Crèdits, Objectius Terminals (OT), Indicadors d’Assoliment i Línies Vermelles (LV).

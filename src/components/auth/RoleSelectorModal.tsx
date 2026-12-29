@@ -24,7 +24,7 @@ const ROLE_OPTIONS: {
   {
     id: 'student',
     label: 'Alumne TCAI',
-    hint: 'Les 6 estacions interactives',
+    hint: 'Les 7 estacions interactives',
     icon: <GraduationCap size={20} />,
   },
   {
@@ -90,7 +90,7 @@ export default function RoleSelectorModal() {
             <h2 id="role-selector-title" className="text-lg font-bold text-slate-900">
               {hasSelectedProfile ? 'Canviar de perfil' : `Benvinguda a ${simulatorConfig.shortName}`}
             </h2>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-600">
               Les dades es guarden només en aquest navegador. No s’envien a cap servidor.
             </p>
           </div>
@@ -98,7 +98,7 @@ export default function RoleSelectorModal() {
             <button
               type="button"
               onClick={closeProfileModal}
-              className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              className="rounded-md p-1 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
               aria-label="Tancar el selector de perfil"
             >
               <X size={18} />
@@ -133,7 +133,7 @@ export default function RoleSelectorModal() {
                     {opt.icon}
                     {opt.label}
                   </span>
-                  <span className="mt-1 block text-xs text-slate-500">{opt.hint}</span>
+                  <span className="mt-1 block text-xs text-slate-600">{opt.hint}</span>
                 </button>
               );
             })}
@@ -152,7 +152,7 @@ export default function RoleSelectorModal() {
                   placeholder="A01"
                   autoComplete="off"
                   spellCheck={false}
-                  maxLength={20}
+                  maxLength={12}
                   className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
                 />
               </div>
@@ -180,8 +180,8 @@ export default function RoleSelectorModal() {
                   className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
                 />
               </div>
-              <p className="text-xs text-slate-500">
-                El PIN és un <strong>bloqueig d’UX en el client</strong>, no una seguretat
+              <p className="text-xs text-slate-600">
+                El PIN és un <strong>bloqueig d’UX al navegador</strong>, no una seguretat
                 criptogràfica: impedeix que l’alumnat entri al panell docent per accident. La
                 sessió docent es tanca en tancar la pestanya.
               </p>
@@ -198,7 +198,7 @@ export default function RoleSelectorModal() {
           )}
 
           <div className="flex items-center justify-between gap-2 pt-1">
-            <p className="text-[11px] text-slate-400">
+            <p className="text-xs text-slate-600">
               Sense núvol · llicència GPL-3.0 / CC BY-SA 4.0
             </p>
             <button
